@@ -459,32 +459,57 @@ function renderRouteLiveStrip(vehiclesOnRoute) {
     return;
   }
 
+  const dirs = state.selectedRouteDetails?.directions || [];
+  let oppositeCount = 0;
+  if (dirs.length >= 2 && state.selectedDirection !== "all") {
+    for (const v of state.vehicles.values()) {
+      if (
+        (v.routeId === state.selectedRouteId || v.routeShortName === state.selectedRouteId) &&
+        v.directionId !== state.selectedDirection
+      ) {
+        oppositeCount++;
+      }
+    }
+  }
+
   if (!state.mqttConnected && vehiclesOnRoute.length === 0) {
     els.routeLiveStrip.innerHTML = `<span class="live-bus-empty">Yhdistetään reaaliaikaiseen GPS-seurantaan…</span>`;
     return;
   }
 
+  let html = "";
   if (vehiclesOnRoute.length === 0) {
-    els.routeLiveStrip.innerHTML = `<span class="live-bus-empty">Ei busseja juuri nyt ajossa — näet reitin ja pysäkit kartalla</span>`;
-    return;
+    html += `<span class="live-bus-empty">Ei busseja juuri nyt tähän suuntaan</span>`;
+  } else {
+    vehiclesOnRoute.sort((a, b) => (a.headsign || "").localeCompare(b.headsign || "", "fi"));
+    html += vehiclesOnRoute
+      .map((v) => {
+        const isFollowing = state.followingVehicleId === v.vehicleId;
+        const dest = v.headsign ? `→ ${escapeHtml(v.headsign)}` : `Bussi #${escapeHtml(v.vehicleId)}`;
+        const speed = v.speedKmh > 0 ? ` · ${v.speedKmh} km/h` : " · Pysäkillä";
+        return `<button class="live-bus-chip${isFollowing ? " following" : ""}" data-vid="${escapeHtml(v.vehicleId)}" title="Keskitä ja seuraa tätä bussia GPS:llä">
+          <span class="chip-dot"></span>
+          <span>${dest}${speed}</span>
+        </button>`;
+      })
+      .join("");
   }
 
-  vehiclesOnRoute.sort((a, b) => (a.headsign || "").localeCompare(b.headsign || "", "fi"));
-  els.routeLiveStrip.innerHTML = vehiclesOnRoute
-    .map((v) => {
-      const isFollowing = state.followingVehicleId === v.vehicleId;
-      const dest = v.headsign ? `→ ${escapeHtml(v.headsign)}` : `Bussi #${escapeHtml(v.vehicleId)}`;
-      const speed = v.speedKmh > 0 ? ` · ${v.speedKmh} km/h` : " · Pysäkillä";
-      return `<button class="live-bus-chip${isFollowing ? " following" : ""}" data-vid="${escapeHtml(v.vehicleId)}" title="Keskitä ja seuraa tätä bussia GPS:llä">
-        <span class="chip-dot"></span>
-        <span>${dest}${speed}</span>
-      </button>`;
-    })
-    .join("");
+  if (oppositeCount > 0) {
+    html += `<button class="live-bus-chip opposite-chip" id="flipToOppositeBtn" title="Käännä suunta">
+      <span>⇄ ${oppositeCount} vastakkaiseen suuntaan</span>
+    </button>`;
+  }
 
-  els.routeLiveStrip.querySelectorAll(".live-bus-chip").forEach((btn) => {
+  els.routeLiveStrip.innerHTML = html;
+
+  els.routeLiveStrip.querySelectorAll(".live-bus-chip[data-vid]").forEach((btn) => {
     btn.addEventListener("click", () => focusAndFollowBus(btn.dataset.vid));
   });
+  const flipBtn = document.getElementById("flipToOppositeBtn");
+  if (flipBtn) {
+    flipBtn.addEventListener("click", cycleDirection);
+  }
 }
 
 function focusAndFollowBus(vehicleId) {
@@ -563,13 +588,16 @@ function renderSelectedRouteOverlay() {
   let activeDirs = dirs;
   if (state.selectedDirection !== "all") {
     activeDirs = dirs.filter((d) => d.directionId === state.selectedDirection);
-    if (activeDirs.length === 0) activeDirs = dirs;
+    if (activeDirs.length === 0) activeDirs = dirs.slice(0, 1);
   }
 
-  if (state.selectedDirection === "all") {
-    els.directionLabel.textContent = `${details.longName || `Linja ${details.shortName}`} (molemmat suunnat)`;
-  } else if (activeDirs[0]) {
+  const swapIcon = document.getElementById("directionSwapIcon");
+  if (swapIcon) swapIcon.style.display = dirs.length >= 2 ? "" : "none";
+
+  if (activeDirs[0]) {
     els.directionLabel.textContent = activeDirs[0].label || activeDirs[0].headsign;
+  } else {
+    els.directionLabel.textContent = details.longName || `Linja ${details.shortName}`;
   }
 
   const lineFeatures = [];
@@ -613,8 +641,8 @@ function renderSelectedRouteOverlay() {
   return allCoordsLngLat;
 }
 
-// Select Route — immediately shows ALL live GPS buses on that line (both directions!)
-async function selectRoute(routeId, fitBounds = true) {
+// Select Route — shows one direction at a time (e.g. Yliopisto → Matkakeskus), tap direction bar to flip!
+async function selectRoute(routeId, fitBounds = true, preferredDirection = null) {
   closeRouteModal();
   closeInfoCard();
   stopFollowingBus();
@@ -642,7 +670,17 @@ async function selectRoute(routeId, fitBounds = true) {
 
     state.selectedRouteId = details.id;
     state.selectedRouteDetails = details;
-    state.selectedDirection = "all";
+    const dirs = details.directions || [];
+    if (
+      preferredDirection !== null &&
+      dirs.some((d) => d.directionId === preferredDirection)
+    ) {
+      state.selectedDirection = preferredDirection;
+    } else if (dirs.length > 0) {
+      state.selectedDirection = dirs[0].directionId;
+    } else {
+      state.selectedDirection = "all";
+    }
     history.replaceState(null, "", `#linja=${encodeURIComponent(details.id)}`);
 
     const coords = renderSelectedRouteOverlay();
@@ -668,13 +706,12 @@ async function selectRoute(routeId, fitBounds = true) {
 function cycleDirection() {
   const dirs = state.selectedRouteDetails?.directions || [];
   if (dirs.length < 2) return;
-  if (state.selectedDirection === "all") {
-    state.selectedDirection = dirs[0].directionId;
-  } else if (state.selectedDirection === dirs[0].directionId) {
-    state.selectedDirection = dirs[1].directionId;
-  } else {
-    state.selectedDirection = "all";
-  }
+  stopFollowingBus();
+  closeInfoCard();
+  state.selectedDirection =
+    state.selectedDirection === dirs[0].directionId
+      ? dirs[1].directionId
+      : dirs[0].directionId;
   renderSelectedRouteOverlay();
   renderVehicles();
 }
@@ -856,7 +893,7 @@ function renderBusCardContent(v) {
 
   const routeBtn = document.getElementById("focusBusRouteBtn");
   if (routeBtn) {
-    routeBtn.addEventListener("click", () => selectRoute(v.routeId, true));
+    routeBtn.addEventListener("click", () => selectRoute(v.routeId, true, v.directionId));
   }
 }
 

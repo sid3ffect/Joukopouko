@@ -202,7 +202,14 @@ body,
 
 .direction-swap {
   color: var(--jouko-pink);
+  background: var(--jouko-pink-soft);
+  padding: 4px 8px;
+  border-radius: 999px;
   display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
   flex-shrink: 0;
 }
 
@@ -268,6 +275,16 @@ body,
   border-radius: 50%;
   background: #4ade80;
   flex-shrink: 0;
+}
+
+.live-bus-chip.opposite-chip {
+  background: rgba(255, 255, 255, 0.22);
+  border-color: rgba(255, 255, 255, 0.45);
+}
+
+.live-bus-chip.opposite-chip:hover {
+  background: rgba(255, 255, 255, 0.34);
+  border-color: #fff;
 }
 
 .live-bus-empty {
