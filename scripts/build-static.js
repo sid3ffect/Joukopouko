@@ -41,6 +41,22 @@ async function build() {
   // Copy public assets
   copyRecursive(PUBLIC_DIR, DIST_DIR);
 
+  // Stamp build version on HTML assets & Service Worker cache name so GitHub Pages updates apply immediately
+  const buildId = Date.now().toString(36);
+  const indexHtmlPath = path.join(DIST_DIR, "index.html");
+  let indexHtml = fs.readFileSync(indexHtmlPath, "utf8");
+  indexHtml = indexHtml
+    .replace("./styles.css", `./styles.css?v=${buildId}`)
+    .replace("./gtfs-rt-decoder.js", `./gtfs-rt-decoder.js?v=${buildId}`)
+    .replace("./schedule-engine.js", `./schedule-engine.js?v=${buildId}`)
+    .replace("./app.js", `./app.js?v=${buildId}`);
+  fs.writeFileSync(indexHtmlPath, indexHtml);
+
+  const swPath = path.join(DIST_DIR, "sw.js");
+  let swCode = fs.readFileSync(swPath, "utf8");
+  swCode = swCode.replace(/const CACHE_NAME = "[^"]+";/, `const CACHE_NAME = "jouko-pwa-${buildId}";`);
+  fs.writeFileSync(swPath, swCode);
+
   // Copy mqtt.min.js browser bundle locally (no external CDN dependency)
   const mqttSrc = path.join(ROOT, "node_modules", "mqtt", "dist", "mqtt.min.js");
   if (!fs.existsSync(mqttSrc)) {

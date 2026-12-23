@@ -1,4 +1,4 @@
-const CACHE_NAME = "jouko-pwa-v6";
+const CACHE_NAME = "jouko-pwa-v7";
 const APP_SHELL = [
   "./",
   "./index.html",
@@ -33,8 +33,14 @@ self.addEventListener("fetch", (event) => {
     return;
   }
 
+  // Always revalidate HTML/JS/CSS against server (bypasses GitHub Pages 10-min max-age)
+  const isAppAsset =
+    event.request.mode === "navigate" ||
+    /\.(html|js|css|webmanifest)$/i.test(url.pathname) ||
+    url.pathname.endsWith("/");
+
   event.respondWith(
-    fetch(event.request)
+    fetch(event.request, isAppAsset ? { cache: "no-cache" } : undefined)
       .then((res) => {
         if (res.ok) {
           const clone = res.clone();
