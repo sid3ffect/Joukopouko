@@ -1,0 +1,27 @@
+{
+  "name": "joyko",
+  "version": "1.0.0",
+  "description": "Reaaliaikainen Lappeenrannan seudun bussien GPS-seuranta (Jouko PWA)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "build": "node scripts/build-static.js",
+    "build:fresh": "node scripts/build-static.js --refresh"
+  },
+  "keywords": [
+    "lappeenranta",
+    "jouko",
+    "gtfs-rt",
+    "mqtt",
+    "pwa",
+    "bus-tracker"
+  ],
+  "license": "MIT",
+  "dependencies": {
+    "adm-zip": "^0.5.16",
+    "dotenv": "^17.3.0",
+    "express": "^5.2.1",
+    "gtfs-realtime-bindings": "^1.1.1",
+    "mqtt": "^5.15.0"
+  }
+}

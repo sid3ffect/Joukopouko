@@ -1,0 +1,946 @@
+:root {
+  --jouko-pink: #e6007e;
+  --jouko-pink-dark: #c4006b;
+  --jouko-pink-soft: #fde7f3;
+  --ink: #16181d;
+  --ink-muted: #5c6370;
+  --surface: #ffffff;
+  --surface-subtle: #f5f6f8;
+  --border: #e5e7eb;
+  --live-green: #16a34a;
+  --warn-amber: #d97706;
+  --shadow-md: 0 8px 24px rgba(15, 23, 42, 0.16);
+  --shadow-lg: 0 12px 32px rgba(15, 23, 42, 0.22);
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html,
+body,
+#app {
+  margin: 0;
+  padding: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  font-family: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--jouko-pink);
+}
+
+#app {
+  display: flex;
+  flex-direction: column;
+  position: relative;
+}
+
+.hidden {
+  display: none !important;
+}
+
+/* Header */
+.app-header {
+  background: var(--jouko-pink);
+  color: #fff;
+  padding: calc(10px + var(--safe-top)) 14px 10px;
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  align-items: center;
+  gap: 10px;
+  z-index: 900;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+  min-height: calc(54px + var(--safe-top));
+}
+
+.brand-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #fff;
+  font-size: 22px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  cursor: pointer;
+  padding: 4px 6px 4px 2px;
+  line-height: 1;
+}
+
+.header-center {
+  text-align: center;
+  min-width: 0;
+}
+
+.header-title {
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.live-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  background: rgba(0, 0, 0, 0.22);
+  border-radius: 999px;
+  padding: 4px 9px;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7);
+  animation: pulse-live 2s infinite;
+}
+
+.live-badge.connecting .live-dot {
+  background: #facc15;
+  animation: none;
+}
+
+.live-badge.offline .live-dot {
+  background: #f87171;
+  animation: none;
+}
+
+@keyframes pulse-live {
+  0% {
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0.7);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(74, 222, 128, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(74, 222, 128, 0);
+  }
+}
+
+.icon-btn {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: #fff;
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.icon-btn:hover,
+.icon-btn:active {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+/* Selected Route Direction Bar & Live GPS Bus Strip */
+.direction-bar {
+  background: var(--jouko-pink);
+  padding: 0 12px 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  z-index: 890;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
+}
+
+.direction-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.direction-card {
+  flex: 1;
+  min-width: 0;
+  appearance: none;
+  border: none;
+  background: #fff;
+  color: var(--ink);
+  border-radius: 8px;
+  padding: 9px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+  text-align: left;
+}
+
+.direction-card:active {
+  background: var(--surface-subtle);
+}
+
+.direction-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.direction-swap {
+  color: var(--jouko-pink);
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.clear-route-btn {
+  appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.22);
+  color: #fff;
+  width: 38px;
+  height: 38px;
+  border-radius: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.clear-route-btn:hover {
+  background: rgba(255, 255, 255, 0.32);
+}
+
+/* Live GPS Bus Chips under Direction Bar */
+.route-live-strip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding-bottom: 1px;
+}
+
+.route-live-strip::-webkit-scrollbar {
+  display: none;
+}
+
+.live-bus-chip {
+  appearance: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.38);
+  background: rgba(17, 19, 24, 0.78);
+  color: #fff;
+  border-radius: 999px;
+  padding: 5px 11px;
+  font-size: 12px;
+  font-weight: 600;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease;
+}
+
+.live-bus-chip:hover,
+.live-bus-chip.following {
+  background: #111318;
+  border-color: #4ade80;
+}
+
+.live-bus-chip .chip-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #4ade80;
+  flex-shrink: 0;
+}
+
+.live-bus-empty {
+  color: rgba(255, 255, 255, 0.92);
+  font-size: 12px;
+  font-weight: 500;
+  padding: 2px 2px;
+}
+
+/* Map Area */
+.map-wrap {
+  flex: 1;
+  position: relative;
+  width: 100%;
+  min-height: 0;
+  background: #e9edf2;
+}
+
+#map {
+  width: 100%;
+  height: 100%;
+  z-index: 1;
+}
+
+/* Follow Banner */
+.follow-banner {
+  position: absolute;
+  bottom: 18px;
+  left: 14px;
+  background: rgba(17, 19, 24, 0.92);
+  color: #fff;
+  border-radius: 999px;
+  padding: 7px 10px 7px 13px;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  z-index: 600;
+  box-shadow: var(--shadow-md);
+}
+
+.follow-pulse {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #4ade80;
+  animation: pulse-live 1.6s infinite;
+}
+
+.follow-stop-btn {
+  appearance: none;
+  border: none;
+  background: rgba(255, 255, 255, 0.18);
+  color: #fff;
+  border-radius: 999px;
+  padding: 3px 9px;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.follow-stop-btn:hover {
+  background: rgba(255, 255, 255, 0.3);
+}
+
+/* Smooth Bus Marker Glide */
+.leaflet-marker-icon.bus-marker-icon {
+  transition: transform 0.85s linear;
+}
+
+.bus-badge-wrap {
+  position: relative;
+  width: 36px;
+  height: 36px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.bus-gps-halo {
+  position: absolute;
+  inset: -4px;
+  border-radius: 50%;
+  border: 2.5px solid rgba(230, 0, 126, 0.7);
+  animation: bus-radar 2s ease-out infinite;
+  pointer-events: none;
+}
+
+@keyframes bus-radar {
+  0% {
+    transform: scale(0.85);
+    opacity: 0.95;
+  }
+  100% {
+    transform: scale(1.65);
+    opacity: 0;
+  }
+}
+
+.bus-heading-ring {
+  position: absolute;
+  inset: -4px;
+  pointer-events: none;
+}
+
+.bus-heading-arrow {
+  position: absolute;
+  top: -3px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: 0;
+  height: 0;
+  border-left: 6px solid transparent;
+  border-right: 6px solid transparent;
+  border-bottom: 9px solid #111318;
+  filter: drop-shadow(0 0 1px #fff);
+}
+
+.bus-pill {
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: #111318;
+  color: #fff;
+  border: 2.2px solid #ffffff;
+  box-shadow: 0 3px 10px rgba(0, 0, 0, 0.38);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+  line-height: 1;
+  z-index: 2;
+  transition: transform 0.15s ease, background 0.15s ease;
+}
+
+.bus-pill.wide {
+  width: 36px;
+  border-radius: 16px;
+  font-size: 11px;
+}
+
+.bus-badge-wrap.selected .bus-pill {
+  background: var(--jouko-pink);
+  transform: scale(1.18);
+  box-shadow: 0 4px 16px rgba(230, 0, 126, 0.55);
+}
+
+.bus-badge-wrap.selected .bus-heading-arrow {
+  border-bottom-color: var(--jouko-pink);
+}
+
+/* User GPS Location Marker */
+.user-loc-dot {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #2563eb;
+  border: 3px solid #ffffff;
+  box-shadow: 0 0 0 6px rgba(37, 99, 235, 0.25), 0 2px 6px rgba(0, 0, 0, 0.3);
+}
+
+/* Floating Map Buttons */
+.map-fabs {
+  position: absolute;
+  right: 14px;
+  bottom: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  z-index: 500;
+}
+
+.fab-btn {
+  appearance: none;
+  border: none;
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.96);
+  color: #374151;
+  box-shadow: var(--shadow-md);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.15s ease, background 0.15s ease, color 0.15s ease;
+}
+
+.fab-btn:active {
+  transform: scale(0.94);
+}
+
+.fab-btn.active {
+  background: var(--jouko-pink);
+  color: #fff;
+}
+
+/* Info Card (Stop Departures / Bus Details) */
+.info-card {
+  position: absolute;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: min(calc(100% - 24px), 420px);
+  max-height: min(56vh, 380px);
+  background: var(--surface);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  z-index: 650;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  animation: card-in 0.18s ease-out;
+}
+
+@keyframes card-in {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+.info-card-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px 8px;
+  border-bottom: 1px solid var(--border);
+}
+
+.info-card-title-wrap {
+  min-width: 0;
+}
+
+.info-card-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.25;
+}
+
+.info-card-subtitle {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--ink-muted);
+}
+
+.card-close-btn {
+  appearance: none;
+  border: none;
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+  width: 30px;
+  height: 30px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.card-close-btn:hover {
+  background: var(--border);
+  color: var(--ink);
+}
+
+.info-card-body {
+  padding: 10px 14px 14px;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* Stop Departures Layout */
+.dep-row {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  padding: 7px 0;
+  border-bottom: 1px solid #f1f3f5;
+}
+
+.dep-row:last-child {
+  border-bottom: none;
+}
+
+.route-circle-btn {
+  appearance: none;
+  border: none;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 7px;
+  border-radius: 17px;
+  background: var(--jouko-pink);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.route-circle-btn:hover {
+  background: var(--jouko-pink-dark);
+}
+
+.dep-times-col {
+  flex: 1;
+  min-width: 0;
+}
+
+.dep-headsign {
+  font-size: 11.5px;
+  color: var(--ink-muted);
+  margin-bottom: 3px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.dep-times {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  align-items: baseline;
+}
+
+.dep-time {
+  font-size: 14px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.dep-time.is-live {
+  color: var(--live-green);
+}
+
+.dep-live-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--live-green);
+  display: inline-block;
+}
+
+.dep-delay {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--warn-amber);
+}
+
+.dep-empty {
+  font-size: 13.5px;
+  color: var(--ink-muted);
+  padding: 8px 0;
+  text-align: center;
+}
+
+/* Bus Details Card */
+.bus-detail-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.bus-stat {
+  background: var(--surface-subtle);
+  border-radius: 10px;
+  padding: 8px 10px;
+}
+
+.bus-stat-label {
+  font-size: 11px;
+  color: var(--ink-muted);
+  margin-bottom: 2px;
+}
+
+.bus-stat-val {
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.bus-stat-val.ok {
+  color: var(--live-green);
+}
+
+.bus-stat-val.late {
+  color: var(--warn-amber);
+}
+
+.card-actions-row {
+  display: flex;
+  gap: 8px;
+}
+
+.card-action-btn {
+  flex: 1;
+  appearance: none;
+  border: none;
+  border-radius: 10px;
+  background: var(--jouko-pink);
+  color: #fff;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 10px 12px;
+  cursor: pointer;
+}
+
+.card-action-btn:hover {
+  background: var(--jouko-pink-dark);
+}
+
+.card-action-btn.secondary {
+  background: #16181d;
+}
+
+.card-action-btn.secondary.active {
+  background: var(--live-green);
+}
+
+/* Bottom Bar ("Valitse linja") */
+.bottom-bar {
+  background: var(--surface);
+  padding: 10px 14px calc(10px + var(--safe-bottom));
+  border-top: 1px solid var(--border);
+  z-index: 800;
+}
+
+.primary-cta {
+  width: 100%;
+  max-width: 520px;
+  margin: 0 auto;
+  display: block;
+  appearance: none;
+  border: none;
+  border-radius: 10px;
+  background: var(--jouko-pink);
+  color: #fff;
+  font-size: 16px;
+  font-weight: 700;
+  padding: 13px 16px;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(230, 0, 126, 0.32);
+  transition: background 0.15s ease, transform 0.1s ease;
+}
+
+.primary-cta:hover {
+  background: var(--jouko-pink-dark);
+}
+
+.primary-cta:active {
+  transform: scale(0.99);
+}
+
+/* Fullscreen Modals (Route Picker & Stop Search) */
+.modal {
+  position: fixed;
+  inset: 0;
+  background: var(--surface);
+  z-index: 1200;
+  display: flex;
+  flex-direction: column;
+  animation: modal-up 0.18s ease-out;
+}
+
+@keyframes modal-up {
+  from {
+    opacity: 0;
+    transform: translateY(16px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.modal-header {
+  background: var(--jouko-pink);
+  color: #fff;
+  padding: calc(10px + var(--safe-top)) 14px 10px;
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  min-height: calc(54px + var(--safe-top));
+}
+
+.modal-brand {
+  font-size: 21px;
+  font-weight: 800;
+  letter-spacing: -0.03em;
+}
+
+.modal-title {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+}
+
+.modal-header .icon-btn {
+  justify-self: end;
+}
+
+.modal-search-wrap {
+  padding: 10px 14px;
+  background: var(--surface-subtle);
+  border-bottom: 1px solid var(--border);
+}
+
+.modal-search {
+  width: 100%;
+  max-width: 640px;
+  margin: 0 auto;
+  display: block;
+  border: 1.5px solid var(--border);
+  border-radius: 10px;
+  padding: 10px 13px;
+  font-size: 15px;
+  font-family: inherit;
+  background: #fff;
+  color: var(--ink);
+  outline: none;
+}
+
+.modal-search:focus {
+  border-color: var(--jouko-pink);
+}
+
+.modal-list {
+  flex: 1;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  padding-bottom: calc(20px + var(--safe-bottom));
+}
+
+.route-item {
+  width: 100%;
+  max-width: 680px;
+  margin: 0 auto;
+  appearance: none;
+  border: none;
+  border-bottom: 1px solid var(--border);
+  background: #fff;
+  padding: 13px 16px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  cursor: pointer;
+  text-align: left;
+  transition: background 0.12s ease;
+}
+
+.route-item:hover,
+.route-item:active {
+  background: var(--jouko-pink-soft);
+}
+
+.route-item.active {
+  background: var(--jouko-pink-soft);
+}
+
+.route-bus-icon {
+  width: 34px;
+  height: 34px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #16181d;
+  flex-shrink: 0;
+}
+
+.route-item.active .route-bus-icon {
+  color: var(--jouko-pink);
+}
+
+.route-item-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.route-item-num {
+  font-size: 16px;
+  font-weight: 800;
+  color: var(--ink);
+  line-height: 1.2;
+}
+
+.route-item-name {
+  font-size: 13px;
+  color: var(--ink-muted);
+  margin-top: 2px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.route-active-pill {
+  font-size: 11.5px;
+  font-weight: 700;
+  padding: 4px 8px;
+  border-radius: 999px;
+  background: #dcfce7;
+  color: #15803d;
+  flex-shrink: 0;
+}
+
+.route-active-pill.none {
+  background: var(--surface-subtle);
+  color: #9ca3af;
+}
+
+/* Stop Search Item */
+.stop-routes-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.stop-route-chip {
+  font-size: 11px;
+  font-weight: 700;
+  padding: 2px 6px;
+  border-radius: 6px;
+  background: var(--jouko-pink-soft);
+  color: var(--jouko-pink-dark);
+}
+
+/* Toast */
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: calc(82px + var(--safe-bottom));
+  transform: translateX(-50%);
+  background: rgba(22, 24, 29, 0.92);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 600;
+  padding: 9px 15px;
+  border-radius: 999px;
+  z-index: 1500;
+  box-shadow: var(--shadow-md);
+  white-space: nowrap;
+}
+
+/* Leaflet Tweaks */
+.leaflet-control-attribution {
+  font-size: 10px !important;
+  background: rgba(255, 255, 255, 0.78) !important;
+}
+
+@media (min-width: 768px) {
+  .modal-list {
+    padding-top: 6px;
+  }
+  .route-item {
+    border-radius: 10px;
+    border: 1px solid var(--border);
+    margin-bottom: 6px;
+  }
+}
