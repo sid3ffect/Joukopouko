@@ -1,4 +1,4 @@
-const CACHE_NAME = "jouko-pwa-v3";
+const CACHE_NAME = "jouko-pwa-v5";
 const APP_SHELL = [
   "./",
   "./index.html",

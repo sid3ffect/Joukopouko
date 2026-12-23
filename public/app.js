@@ -1,8 +1,10 @@
-const LAPPEENRANTA_CENTER = [61.0587, 28.1887];
-const DEFAULT_ZOOM = 13;
+const LAPPEENRANTA_CENTER = [28.1887, 61.0587]; // [lon, lat] for MapLibre GL
+const DEFAULT_ZOOM = 12.6;
+const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/bright";
 const MQTT_WSS_URL = "wss://mqtt.digitransit.fi:443/";
 const MQTT_TOPIC = "/gtfsrt/vp/Lappeenranta/#";
 const STALE_VEHICLE_MS = 90 * 1000;
+const GLIDE_DURATION_MS = 850;
 
 const scheduleEngine = new window.ScheduleEngine();
 
@@ -22,6 +24,7 @@ const state = {
   showAllStops: true,
   userPos: null,
   mqttConnected: false,
+  mapLoaded: false,
 };
 
 const els = {
@@ -57,29 +60,41 @@ const els = {
   toast: document.getElementById("toast"),
 };
 
-// Leaflet Map Setup (OpenStreetMap — free, crisp, no API key)
-const map = L.map("map", {
+// MapLibre GL Vector Map (native Retina/3x sharpness, smooth 60fps zoom, zero API key!)
+const map = new maplibregl.Map({
+  container: "map",
+  style: MAP_STYLE_URL,
   center: LAPPEENRANTA_CENTER,
   zoom: DEFAULT_ZOOM,
-  zoomControl: false,
-  attributionControl: true,
+  minZoom: 9,
+  maxZoom: 18.5,
+  pitchWithRotate: false,
+  dragRotate: false,
+  touchPitch: false,
+  attributionControl: false,
 });
 
-L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
-  attribution: "&copy; OpenStreetMap | Live GPS: Digitransit / Waltti",
-  maxZoom: 19,
-}).addTo(map);
+map.addControl(
+  new maplibregl.AttributionControl({
+    compact: true,
+    customAttribution: "Live GPS: Digitransit / Waltti",
+  }),
+  "bottom-left"
+);
 
-const routeShapesLayer = L.layerGroup().addTo(map);
-const routeStopsLayer = L.layerGroup().addTo(map);
-const allStopsLayer = L.layerGroup().addTo(map);
-const busLayer = L.layerGroup().addTo(map);
+// Disable touch rotation so mobile pinch-zoom stays clean north-up
+if (map.touchZoomRotate && map.touchZoomRotate.disableRotation) {
+  map.touchZoomRotate.disableRotation();
+}
 
+// Bus marker registry with smooth geographic [lon, lat] interpolation (zero zoom drift!)
+// vehicleId -> { marker, el, wrap, halo, headingRing, pill, curLon, curLat, fromLon, fromLat, toLon, toLat, animStart }
 const busMarkers = new Map();
 let userMarker = null;
 let stopRefreshTimer = null;
 let toastTimer = null;
 let renderScheduled = false;
+let animFrameId = null;
 
 function showToast(msg) {
   els.toast.textContent = msg;
@@ -100,25 +115,259 @@ function safeRouteFileName(routeId) {
   return encodeURIComponent(String(routeId)).replace(/%/g, "_");
 }
 
-function createBusIcon(v, isSelected, showHalo) {
-  const num = escapeHtml(v.routeShortName || "?");
-  const isWide = num.length >= 3;
-  const bearingHtml =
-    v.bearing !== null && v.bearing !== undefined
-      ? `<div class="bus-heading-ring" style="transform: rotate(${v.bearing}deg)"><div class="bus-heading-arrow"></div></div>`
-      : "";
-  const haloHtml = showHalo ? `<div class="bus-gps-halo"></div>` : "";
+function emptyFeatureCollection() {
+  return { type: "FeatureCollection", features: [] };
+}
 
-  return L.divIcon({
-    className: "bus-marker-icon",
-    iconSize: [36, 36],
-    iconAnchor: [18, 18],
-    html: `<div class="bus-badge-wrap${isSelected ? " selected" : ""}">
-      ${haloHtml}
-      ${bearingHtml}
-      <div class="bus-pill${isWide ? " wide" : ""}">${num}</div>
-    </div>`,
+// Initialize crisp WebGL vector layers for route lines & stops once style loads
+map.on("load", () => {
+  state.mapLoaded = true;
+
+  map.addSource("route-lines", { type: "geojson", data: emptyFeatureCollection() });
+  map.addSource("route-stops", { type: "geojson", data: emptyFeatureCollection() });
+  map.addSource("all-stops", { type: "geojson", data: emptyFeatureCollection() });
+
+  // Secondary route direction line (slightly darker, behind primary)
+  map.addLayer({
+    id: "route-lines-secondary",
+    type: "line",
+    source: "route-lines",
+    filter: ["==", ["get", "secondary"], true],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#9d174d",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3, 14, 4.5, 17, 6],
+      "line-opacity": 0.65,
+    },
   });
+
+  // Primary route direction line
+  map.addLayer({
+    id: "route-lines-primary",
+    type: "line",
+    source: "route-lines",
+    filter: ["!=", ["get", "secondary"], true],
+    layout: { "line-join": "round", "line-cap": "round" },
+    paint: {
+      "line-color": "#E6007E",
+      "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3.5, 14, 5.5, 17, 7.5],
+      "line-opacity": 0.9,
+    },
+  });
+
+  // All stops layer (visible when zoomed in on "Kaikki linjat")
+  map.addLayer({
+    id: "all-stops-layer",
+    type: "circle",
+    source: "all-stops",
+    minzoom: 13.8,
+    paint: {
+      "circle-radius": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        13.8,
+        ["case", ["==", ["get", "selected"], true], 7.5, 4.8],
+        16,
+        ["case", ["==", ["get", "selected"], true], 9, 6.8],
+      ],
+      "circle-color": ["case", ["==", ["get", "selected"], true], "#111318", "#E6007E"],
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 2,
+      "circle-opacity": 0.95,
+    },
+  });
+
+  // Selected route stops layer (always visible when a route is selected)
+  map.addLayer({
+    id: "route-stops-layer",
+    type: "circle",
+    source: "route-stops",
+    paint: {
+      "circle-radius": [
+        "interpolate",
+        ["linear"],
+        ["zoom"],
+        10,
+        ["case", ["==", ["get", "selected"], true], 7, 4.5],
+        13,
+        ["case", ["==", ["get", "selected"], true], 8.5, 6.2],
+        16,
+        ["case", ["==", ["get", "selected"], true], 9.5, 7.5],
+      ],
+      "circle-color": ["case", ["==", ["get", "selected"], true], "#111318", "#E6007E"],
+      "circle-stroke-color": "#ffffff",
+      "circle-stroke-width": 2.2,
+      "circle-opacity": 0.96,
+    },
+  });
+
+  // Click handlers for stops
+  const handleStopClick = (e) => {
+    const feat = e.features && e.features[0];
+    if (!feat || !feat.properties?.id) return;
+    e.originalEvent.stopPropagation();
+    openStopCard(feat.properties.id);
+  };
+
+  map.on("click", "route-stops-layer", handleStopClick);
+  map.on("click", "all-stops-layer", handleStopClick);
+
+  for (const layerId of ["route-stops-layer", "all-stops-layer"]) {
+    map.on("mouseenter", layerId, () => {
+      map.getCanvas().style.cursor = "pointer";
+    });
+    map.on("mouseleave", layerId, () => {
+      map.getCanvas().style.cursor = "";
+    });
+  }
+
+  // Close info card when tapping empty map
+  map.on("click", (e) => {
+    const hits = map.queryRenderedFeatures(e.point, {
+      layers: ["route-stops-layer", "all-stops-layer"],
+    });
+    if (hits.length === 0) closeInfoCard();
+  });
+
+  // Populate any data already loaded before map style finished
+  updateAllStopsSource();
+  if (state.selectedRouteDetails) {
+    renderSelectedRouteOverlay();
+  }
+});
+
+map.on("dragstart", () => {
+  if (state.followingVehicleId) stopFollowingBus();
+});
+
+// Geographic interpolation loop (smooth driving glide with 0 zoom drift!)
+function ensureGlideLoop() {
+  if (animFrameId !== null) return;
+  const tick = (now) => {
+    let anyActive = false;
+    for (const entry of busMarkers.values()) {
+      const elapsed = now - entry.animStart;
+      if (elapsed < GLIDE_DURATION_MS) {
+        const t = Math.max(0, Math.min(1, elapsed / GLIDE_DURATION_MS));
+        entry.curLon = entry.fromLon + (entry.toLon - entry.fromLon) * t;
+        entry.curLat = entry.fromLat + (entry.toLat - entry.fromLat) * t;
+        entry.marker.setLngLat([entry.curLon, entry.curLat]);
+        anyActive = true;
+      } else if (entry.curLon !== entry.toLon || entry.curLat !== entry.toLat) {
+        entry.curLon = entry.toLon;
+        entry.curLat = entry.toLat;
+        entry.marker.setLngLat([entry.curLon, entry.curLat]);
+      }
+    }
+    if (anyActive) {
+      animFrameId = requestAnimationFrame(tick);
+    } else {
+      animFrameId = null;
+    }
+  };
+  animFrameId = requestAnimationFrame(tick);
+}
+
+function createBusMarkerEntry(v, isSelected, showHalo) {
+  const el = document.createElement("div");
+  el.className = "bus-marker-el";
+
+  const wrap = document.createElement("div");
+  wrap.className = `bus-badge-wrap${isSelected ? " selected" : ""}`;
+
+  const halo = document.createElement("div");
+  halo.className = "bus-gps-halo";
+  halo.style.display = showHalo ? "" : "none";
+
+  const headingRing = document.createElement("div");
+  headingRing.className = "bus-heading-ring";
+  const arrow = document.createElement("div");
+  arrow.className = "bus-heading-arrow";
+  headingRing.appendChild(arrow);
+  if (v.bearing !== null && v.bearing !== undefined) {
+    headingRing.style.display = "";
+    headingRing.style.transform = `rotate(${v.bearing}deg)`;
+  } else {
+    headingRing.style.display = "none";
+  }
+
+  const pill = document.createElement("div");
+  const num = String(v.routeShortName || "?");
+  pill.className = `bus-pill${num.length >= 3 ? " wide" : ""}`;
+  pill.textContent = num;
+
+  wrap.appendChild(halo);
+  wrap.appendChild(headingRing);
+  wrap.appendChild(pill);
+  el.appendChild(wrap);
+
+  el.addEventListener("click", (e) => {
+    e.stopPropagation();
+    openBusCard(v.vehicleId);
+  });
+
+  const marker = new maplibregl.Marker({
+    element: el,
+    anchor: "center",
+  })
+    .setLngLat([v.lon, v.lat])
+    .addTo(map);
+
+  el.style.zIndex = isSelected ? "20" : "10";
+
+  return {
+    marker,
+    el,
+    wrap,
+    halo,
+    headingRing,
+    pill,
+    curLon: v.lon,
+    curLat: v.lat,
+    fromLon: v.lon,
+    fromLat: v.lat,
+    toLon: v.lon,
+    toLat: v.lat,
+    animStart: performance.now() - GLIDE_DURATION_MS,
+  };
+}
+
+function updateBusMarkerEntry(entry, v, isSelected, showHalo) {
+  const num = String(v.routeShortName || "?");
+  if (entry.pill.textContent !== num) {
+    entry.pill.textContent = num;
+    entry.pill.className = `bus-pill${num.length >= 3 ? " wide" : ""}`;
+  }
+  entry.wrap.className = `bus-badge-wrap${isSelected ? " selected" : ""}`;
+  entry.halo.style.display = showHalo ? "" : "none";
+  entry.el.style.zIndex = isSelected ? "20" : "10";
+
+  if (v.bearing !== null && v.bearing !== undefined) {
+    entry.headingRing.style.display = "";
+    entry.headingRing.style.transform = `rotate(${v.bearing}deg)`;
+  } else {
+    entry.headingRing.style.display = "none";
+  }
+
+  // Smoothly glide in geographic coordinates if bus moved
+  if (entry.toLon !== v.lon || entry.toLat !== v.lat) {
+    const distDeg = Math.hypot(v.lon - entry.curLon, v.lat - entry.curLat);
+    if (distDeg > 0.015) {
+      // Large jump (> ~1 km): snap immediately
+      entry.curLon = entry.fromLon = entry.toLon = v.lon;
+      entry.curLat = entry.fromLat = entry.toLat = v.lat;
+      entry.animStart = performance.now() - GLIDE_DURATION_MS;
+      entry.marker.setLngLat([v.lon, v.lat]);
+    } else {
+      entry.fromLon = entry.curLon;
+      entry.fromLat = entry.curLat;
+      entry.toLon = v.lon;
+      entry.toLat = v.lat;
+      entry.animStart = performance.now();
+      ensureGlideLoop();
+    }
+  }
 }
 
 function shouldShowVehicle(v) {
@@ -162,57 +411,43 @@ function renderVehicles() {
       state.selectedVehicleId === v.vehicleId || state.followingVehicleId === v.vehicleId;
     const showHalo = Boolean(state.selectedRouteId) || isSelected;
 
-    let marker = busMarkers.get(v.vehicleId);
-    if (!marker) {
-      marker = L.marker([v.lat, v.lon], {
-        icon: createBusIcon(v, isSelected, showHalo),
-        zIndexOffset: isSelected ? 1000 : 500,
-      });
-      marker.on("click", (e) => {
-        L.DomEvent.stopPropagation(e);
-        openBusCard(v.vehicleId);
-      });
-      marker.addTo(busLayer);
-      busMarkers.set(v.vehicleId, marker);
+    let entry = busMarkers.get(v.vehicleId);
+    if (!entry) {
+      entry = createBusMarkerEntry(v, isSelected, showHalo);
+      busMarkers.set(v.vehicleId, entry);
     } else {
-      marker.setLatLng([v.lat, v.lon]);
-      marker.setIcon(createBusIcon(v, isSelected, showHalo));
-      marker.setZIndexOffset(isSelected ? 1000 : 500);
+      updateBusMarkerEntry(entry, v, isSelected, showHalo);
     }
   }
 
-  for (const [id, marker] of busMarkers.entries()) {
+  for (const [id, entry] of busMarkers.entries()) {
     if (!visibleIds.has(id)) {
-      busLayer.removeLayer(marker);
+      entry.marker.remove();
       busMarkers.delete(id);
     }
   }
 
-  // Update header live count
   if (state.mqttConnected) {
     els.liveCount.textContent = `${visibleIds.size} ajossa`;
   }
 
-  // Update route live strip if a route is selected
   if (state.selectedRouteId) {
     renderRouteLiveStrip(visibleList);
   }
 
-  // Keep map centered on followed bus in live GPS follow mode
+  // Smoothly pan camera to follow bus in live GPS follow mode
   if (state.followingVehicleId) {
     const followed = state.vehicles.get(state.followingVehicleId);
     if (followed) {
-      map.panTo([followed.lat, followed.lon], { animate: true, duration: 0.7 });
+      map.easeTo({ center: [followed.lon, followed.lat], duration: 700 });
     }
   }
 
-  // Refresh open bus card live info
   if (state.selectedVehicleId) {
     const cur = state.vehicles.get(state.selectedVehicleId);
     if (cur) renderBusCardContent(cur);
   }
 
-  // If route modal is open, keep live bus counts fresh
   if (!els.routeModal.classList.contains("hidden")) {
     renderRouteList(els.routeSearchInput.value);
   }
@@ -248,10 +483,7 @@ function renderRouteLiveStrip(vehiclesOnRoute) {
     .join("");
 
   els.routeLiveStrip.querySelectorAll(".live-bus-chip").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const vid = btn.dataset.vid;
-      focusAndFollowBus(vid);
-    });
+    btn.addEventListener("click", () => focusAndFollowBus(btn.dataset.vid));
   });
 }
 
@@ -261,7 +493,11 @@ function focusAndFollowBus(vehicleId) {
   state.followingVehicleId = vehicleId;
   els.followBannerText.textContent = `GPS-seuranta: Linja ${v.routeShortName}${v.headsign ? " → " + v.headsign : ""}`;
   els.followBanner.classList.remove("hidden");
-  map.setView([v.lat, v.lon], Math.max(map.getZoom(), 15), { animate: true });
+  map.flyTo({
+    center: [v.lon, v.lat],
+    zoom: Math.max(map.getZoom(), 15),
+    duration: 600,
+  });
   openBusCard(vehicleId);
 }
 
@@ -282,16 +518,41 @@ function updateLiveBadge() {
   }
 }
 
-// Render selected route polylines and pink stop dots
-function renderSelectedRouteOverlay() {
-  routeShapesLayer.clearLayers();
-  routeStopsLayer.clearLayers();
+function updateAllStopsSource() {
+  if (!state.mapLoaded) return;
+  const src = map.getSource("all-stops");
+  if (!src) return;
 
+  if (state.selectedRouteId || !state.showAllStops) {
+    src.setData(emptyFeatureCollection());
+    return;
+  }
+
+  src.setData({
+    type: "FeatureCollection",
+    features: state.stops.map((s) => ({
+      type: "Feature",
+      geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+      properties: {
+        id: s.id,
+        name: s.name,
+        selected: state.selectedStopId === s.id,
+      },
+    })),
+  });
+}
+
+// Render selected route polylines & stop dots via WebGL GeoJSON layers
+function renderSelectedRouteOverlay() {
   const details = state.selectedRouteDetails;
   if (!details) {
     els.directionBar.classList.add("hidden");
     els.headerTitle.textContent = "Kaikki linjat";
-    renderAllStopsIfZoomed();
+    if (state.mapLoaded) {
+      map.getSource("route-lines")?.setData(emptyFeatureCollection());
+      map.getSource("route-stops")?.setData(emptyFeatureCollection());
+    }
+    updateAllStopsSource();
     return [];
   }
 
@@ -311,76 +572,46 @@ function renderSelectedRouteOverlay() {
     els.directionLabel.textContent = activeDirs[0].label || activeDirs[0].headsign;
   }
 
-  const allCoords = [];
+  const lineFeatures = [];
+  const stopFeatures = [];
+  const allCoordsLngLat = [];
   const addedStops = new Set();
 
   for (const dir of activeDirs) {
     if (dir.shape && dir.shape.length > 1) {
+      const coords = dir.shape.map((pt) => [pt[1], pt[0]]); // [lat, lon] -> [lon, lat]
       const isSecondary = state.selectedDirection === "all" && dir.directionId === 1;
-      L.polyline(dir.shape, {
-        color: isSecondary ? "#9d174d" : "#E6007E",
-        weight: isSecondary ? 4 : 5,
-        opacity: isSecondary ? 0.6 : 0.88,
-        lineJoin: "round",
-      }).addTo(routeShapesLayer);
-      for (const pt of dir.shape) allCoords.push(pt);
+      lineFeatures.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: coords },
+        properties: { secondary: isSecondary },
+      });
+      for (const c of coords) allCoordsLngLat.push(c);
     }
 
     for (const s of dir.stops || []) {
       if (addedStops.has(s.id)) continue;
       addedStops.add(s.id);
-      const circle = L.circleMarker([s.lat, s.lon], {
-        radius: 6.5,
-        fillColor: "#E6007E",
-        color: "#ffffff",
-        weight: 2,
-        fillOpacity: 0.95,
+      stopFeatures.push({
+        type: "Feature",
+        geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+        properties: {
+          id: s.id,
+          name: s.name,
+          selected: state.selectedStopId === s.id,
+        },
       });
-      circle.on("click", (e) => {
-        L.DomEvent.stopPropagation(e);
-        openStopCard(s.id);
-      });
-      circle.bindTooltip(s.name, { direction: "top", offset: [0, -6] });
-      circle.addTo(routeStopsLayer);
     }
   }
 
-  allStopsLayer.clearLayers();
-  return allCoords;
-}
-
-function renderAllStopsIfZoomed() {
-  allStopsLayer.clearLayers();
-  if (state.selectedRouteId || !state.showAllStops) return;
-  if (map.getZoom() < 14) return;
-
-  const bounds = map.getBounds().pad(0.15);
-  let rendered = 0;
-  for (const s of state.stops) {
-    if (!bounds.contains([s.lat, s.lon])) continue;
-    const isSelected = state.selectedStopId === s.id;
-    const marker = L.circleMarker([s.lat, s.lon], {
-      radius: isSelected ? 7.5 : 5,
-      fillColor: isSelected ? "#111318" : "#E6007E",
-      color: "#ffffff",
-      weight: 1.8,
-      fillOpacity: 0.9,
-    });
-    marker.on("click", (e) => {
-      L.DomEvent.stopPropagation(e);
-      openStopCard(s.id);
-    });
-    marker.bindTooltip(s.name, { direction: "top", offset: [0, -5] });
-    marker.addTo(allStopsLayer);
-    if (++rendered > 220) break;
+  if (state.mapLoaded) {
+    map.getSource("route-lines")?.setData({ type: "FeatureCollection", features: lineFeatures });
+    map.getSource("route-stops")?.setData({ type: "FeatureCollection", features: stopFeatures });
+    map.getSource("all-stops")?.setData(emptyFeatureCollection());
   }
-}
 
-map.on("moveend zoomend", renderAllStopsIfZoomed);
-map.on("dragstart", () => {
-  if (state.followingVehicleId) stopFollowingBus();
-});
-map.on("click", () => closeInfoCard());
+  return allCoordsLngLat;
+}
 
 // Select Route — immediately shows ALL live GPS buses on that line (both directions!)
 async function selectRoute(routeId, fitBounds = true) {
@@ -411,25 +642,22 @@ async function selectRoute(routeId, fitBounds = true) {
 
     state.selectedRouteId = details.id;
     state.selectedRouteDetails = details;
-    // Default to "all" so ALL live GPS buses on this line appear immediately!
     state.selectedDirection = "all";
     history.replaceState(null, "", `#linja=${encodeURIComponent(details.id)}`);
 
     const coords = renderSelectedRouteOverlay();
     renderVehicles();
 
-    // Include live buses on this line in map bounds so they're always clearly visible
     const liveOnRoute = getVisibleRouteVehicles();
     if (fitBounds) {
       const pts = [...coords];
-      for (const b of liveOnRoute) pts.push([b.lat, b.lon]);
-      if (liveOnRoute.length === 1 && pts.length > 1) {
-        // Frame route nicely while keeping live bus clearly visible
-        map.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 15 });
-      } else if (pts.length > 1) {
-        map.fitBounds(L.latLngBounds(pts), { padding: [48, 48], maxZoom: 15 });
+      for (const b of liveOnRoute) pts.push([b.lon, b.lat]);
+      if (pts.length > 1) {
+        const bounds = new maplibregl.LngLatBounds(pts[0], pts[0]);
+        for (const p of pts) bounds.extend(p);
+        map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 550 });
       } else if (liveOnRoute.length > 0) {
-        map.setView([liveOnRoute[0].lat, liveOnRoute[0].lon], 14, { animate: true });
+        map.flyTo({ center: [liveOnRoute[0].lon, liveOnRoute[0].lat], zoom: 14, duration: 550 });
       }
     }
   } catch (err) {
@@ -451,13 +679,14 @@ function cycleDirection() {
   renderVehicles();
 }
 
-// Stop Departures Card (100% client-side via ScheduleEngine + live GPS delay!)
+// Stop Departures Card
 async function openStopCard(stopId) {
   stopFollowingBus();
   state.selectedVehicleId = null;
   state.selectedStopId = stopId;
   renderVehicles();
-  renderAllStopsIfZoomed();
+  if (state.selectedRouteId) renderSelectedRouteOverlay();
+  else updateAllStopsSource();
 
   const stopObj = state.stopsById.get(stopId);
   els.infoCardTitle.textContent = stopObj ? stopObj.name : "Pysäkki";
@@ -534,9 +763,14 @@ async function renderStopDepartures(stopId) {
 // Bus Info Card with Live GPS Follow Button
 function openBusCard(vehicleId) {
   clearInterval(stopRefreshTimer);
+  const hadStop = state.selectedStopId !== null;
   state.selectedStopId = null;
   state.selectedVehicleId = vehicleId;
   renderVehicles();
+  if (hadStop) {
+    if (state.selectedRouteId) renderSelectedRouteOverlay();
+    else updateAllStopsSource();
+  }
 
   const v = state.vehicles.get(vehicleId);
   if (!v) return;
@@ -552,7 +786,6 @@ function renderBusCardContent(v) {
   };
   const ageSec = Math.max(0, Math.round((Date.now() - v.receivedAt) / 1000));
 
-  // Compute live schedule delay if schedule engine is loaded
   let delayMinutes = v.delayMinutes;
   if (scheduleEngine.loaded) {
     const dSec = scheduleEngine.estimateTripDelaySeconds(v, state.stopsById);
@@ -635,11 +868,12 @@ function closeInfoCard() {
   els.infoCard.classList.add("hidden");
   if (hadSelection) {
     renderVehicles();
-    renderAllStopsIfZoomed();
+    if (state.selectedRouteId) renderSelectedRouteOverlay();
+    else updateAllStopsSource();
   }
 }
 
-// Route Picker Modal (matches Jouko screenshot #3)
+// Route Picker Modal
 const BUS_SVG = `<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
   <path d="M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"/>
 </svg>`;
@@ -740,8 +974,8 @@ function renderStopList(query) {
         return an.localeCompare(bn, "fi");
       });
   } else {
-    const centerLat = LAPPEENRANTA_CENTER[0];
-    const centerLon = LAPPEENRANTA_CENTER[1];
+    const centerLon = LAPPEENRANTA_CENTER[0];
+    const centerLat = LAPPEENRANTA_CENTER[1];
     matches = [...state.stops].sort((a, b) => {
       const da = Math.hypot(a.lat - centerLat, a.lon - centerLon);
       const db = Math.hypot(b.lat - centerLat, b.lon - centerLon);
@@ -775,7 +1009,7 @@ function renderStopList(query) {
       const stop = state.stopsById.get(btn.dataset.stopId);
       closeStopModal();
       if (stop) {
-        map.setView([stop.lat, stop.lon], 16, { animate: true });
+        map.flyTo({ center: [stop.lon, stop.lat], zoom: 16, duration: 550 });
         openStopCard(stop.id);
       }
     });
@@ -793,22 +1027,17 @@ function locateUser() {
   navigator.geolocation.getCurrentPosition(
     (pos) => {
       const { latitude, longitude } = pos.coords;
-      state.userPos = [latitude, longitude];
+      state.userPos = [longitude, latitude];
       if (!userMarker) {
-        userMarker = L.marker(state.userPos, {
-          icon: L.divIcon({
-            className: "user-loc-wrap",
-            iconSize: [16, 16],
-            iconAnchor: [8, 8],
-            html: `<div class="user-loc-dot"></div>`,
-          }),
-          interactive: false,
-          zIndexOffset: 900,
-        }).addTo(map);
+        const el = document.createElement("div");
+        el.className = "user-loc-dot";
+        userMarker = new maplibregl.Marker({ element: el, anchor: "center" })
+          .setLngLat(state.userPos)
+          .addTo(map);
       } else {
-        userMarker.setLatLng(state.userPos);
+        userMarker.setLngLat(state.userPos);
       }
-      map.setView(state.userPos, 15, { animate: true });
+      map.flyTo({ center: state.userPos, zoom: 15, duration: 600 });
     },
     () => {
       els.locateBtn.classList.remove("active");
@@ -818,7 +1047,7 @@ function locateUser() {
   );
 }
 
-// Direct Browser WebSocket MQTT Connection to Digitransit (100% Static — Zero Backend!)
+// Direct Browser WebSocket MQTT Connection to Digitransit
 function connectDirectMqtt() {
   const clientId = "jouko-pwa-" + Math.random().toString(16).slice(2, 10);
   const client = window.mqtt.connect(MQTT_WSS_URL, {
@@ -914,7 +1143,6 @@ function connectDirectMqtt() {
     }
   });
 
-  // Expire stale buses automatically
   setInterval(() => {
     const now = Date.now();
     let removed = false;
@@ -934,7 +1162,7 @@ els.brandBtn.addEventListener("click", () => {
   if (state.selectedRouteId) {
     selectRoute(null);
   } else {
-    map.setView(LAPPEENRANTA_CENTER, DEFAULT_ZOOM, { animate: true });
+    map.flyTo({ center: LAPPEENRANTA_CENTER, zoom: DEFAULT_ZOOM, duration: 550 });
   }
 });
 els.selectRouteBtn.addEventListener("click", openRouteModal);
@@ -953,10 +1181,10 @@ els.toggleStopsBtn.classList.add("active");
 els.toggleStopsBtn.addEventListener("click", () => {
   state.showAllStops = !state.showAllStops;
   els.toggleStopsBtn.classList.toggle("active", state.showAllStops);
-  if (state.showAllStops && !state.selectedRouteId && map.getZoom() < 14) {
+  if (state.showAllStops && !state.selectedRouteId && map.getZoom() < 13.8) {
     showToast("Lähennä karttaa nähdäksesi pysäkit");
   }
-  renderAllStopsIfZoomed();
+  updateAllStopsSource();
 });
 
 document.addEventListener("keydown", (e) => {
@@ -969,7 +1197,6 @@ document.addEventListener("keydown", (e) => {
 
 // Bootstrap
 async function init() {
-  // Start live GPS stream immediately!
   connectDirectMqtt();
 
   try {
@@ -986,13 +1213,11 @@ async function init() {
       const sData = await stopsRes.json();
       state.stops = sData.stops || [];
       state.stopsById = new Map(state.stops.map((s) => [s.id, s]));
-      renderAllStopsIfZoomed();
+      updateAllStopsSource();
     }
 
-    // Load full schedules quietly in background for instant stop cards & delay estimates
     scheduleEngine.ensureLoaded("./data/schedules.json");
 
-    // Restore route from URL hash if present (e.g. #linja=1)
     const m = /^#linja=(.+)$/.exec(window.location.hash);
     if (m) {
       selectRoute(decodeURIComponent(m[1]), true);
@@ -1001,7 +1226,6 @@ async function init() {
     showToast("Reittitietojen lataus epäonnistui");
   }
 
-  // Register PWA Service Worker
   if ("serviceWorker" in navigator) {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   }

@@ -295,7 +295,7 @@ body,
 /* Follow Banner */
 .follow-banner {
   position: absolute;
-  bottom: 18px;
+  bottom: 36px;
   left: 14px;
   background: rgba(17, 19, 24, 0.92);
   color: #fff;
@@ -334,9 +334,10 @@ body,
   background: rgba(255, 255, 255, 0.3);
 }
 
-/* Smooth Bus Marker Glide */
-.leaflet-marker-icon.bus-marker-icon {
-  transition: transform 0.85s linear;
+/* Bus Marker (ZERO CSS transform transition so markers stay 100% locked during pinch-zoom!) */
+.bus-marker-el {
+  cursor: pointer;
+  will-change: transform;
 }
 
 .bus-badge-wrap {
@@ -928,10 +929,20 @@ body,
   white-space: nowrap;
 }
 
-/* Leaflet Tweaks */
-.leaflet-control-attribution {
+/* MapLibre Attribution Tweaks */
+.maplibregl-ctrl-attrib {
   font-size: 10px !important;
-  background: rgba(255, 255, 255, 0.78) !important;
+  background: rgba(255, 255, 255, 0.82) !important;
+}
+
+.maplibregl-ctrl-bottom-left {
+  left: 6px;
+  bottom: 4px;
+}
+
+.maplibregl-ctrl-bottom-right {
+  right: 6px;
+  bottom: 4px;
 }
 
 @media (min-width: 768px) {
