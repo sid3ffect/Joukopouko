@@ -24,6 +24,7 @@ const DEFAULT_CITIES = [
 ];
 
 const CITY_STORAGE_KEY = "jouko_selected_city";
+const ROUTE_PLACES_STORAGE_KEY = "jouko_route_places_v1";
 const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/bright";
 const MQTT_WSS_URL = "wss://mqtt.digitransit.fi:443/";
 const STALE_VEHICLE_MS = 90 * 1000;
@@ -42,6 +43,23 @@ function getSavedCityId() {
 function saveCityId(cityId) {
   try {
     localStorage.setItem(CITY_STORAGE_KEY, cityId);
+  } catch {
+    // Ignore private-mode storage errors
+  }
+}
+
+function loadRoutePlacesStore() {
+  try {
+    const raw = localStorage.getItem(ROUTE_PLACES_STORAGE_KEY);
+    return raw ? JSON.parse(raw) : {};
+  } catch {
+    return {};
+  }
+}
+
+function persistRoutePlacesStore(store) {
+  try {
+    localStorage.setItem(ROUTE_PLACES_STORAGE_KEY, JSON.stringify(store));
   } catch {
     // Ignore private-mode storage errors
   }
@@ -67,6 +85,8 @@ const state = {
   selectedStopId: null,
   showAllStops: true,
   onlyActiveRoutes: false,
+  routePlaces: loadRoutePlacesStore(), // `${cityId}:${routeId}` -> [{ id, label, address, lat, lon }]
+  activePlaceId: null,
   userPos: null,
   mqttConnected: false,
   subscribedTopic: null,
@@ -90,6 +110,7 @@ const els = {
   directionLabel: document.getElementById("directionLabel"),
   clearRouteBtn: document.getElementById("clearRouteBtn"),
   routeLiveStrip: document.getElementById("routeLiveStrip"),
+  routePlacesStrip: document.getElementById("routePlacesStrip"),
   followBanner: document.getElementById("followBanner"),
   followBannerText: document.getElementById("followBannerText"),
   stopFollowBtn: document.getElementById("stopFollowBtn"),
@@ -111,6 +132,13 @@ const els = {
   closeStopModalBtn: document.getElementById("closeStopModalBtn"),
   stopSearchInput: document.getElementById("stopSearchInput"),
   stopList: document.getElementById("stopList"),
+  placeModal: document.getElementById("placeModal"),
+  placeModalTitle: document.getElementById("placeModalTitle"),
+  closePlaceModalBtn: document.getElementById("closePlaceModalBtn"),
+  placeLabelInput: document.getElementById("placeLabelInput"),
+  placeAddressInput: document.getElementById("placeAddressInput"),
+  placeUseGpsBtn: document.getElementById("placeUseGpsBtn"),
+  placeResultsList: document.getElementById("placeResultsList"),
   toast: document.getElementById("toast"),
 };
 
@@ -141,6 +169,8 @@ if (map.touchZoomRotate && map.touchZoomRotate.disableRotation) {
 }
 
 const busMarkers = new Map();
+const savedPlaceMarkers = [];
+let placeSearchTimer = null;
 let mqttClient = null;
 let userMarker = null;
 let stopRefreshTimer = null;
@@ -614,11 +644,308 @@ function updateAllStopsSource() {
   });
 }
 
+function getRoutePlacesKey(cityId, routeId) {
+  return `${cityId}:${routeId}`;
+}
+
+function getPlacesForRoute(cityId, routeId) {
+  if (!cityId || !routeId) return [];
+  return state.routePlaces[getRoutePlacesKey(cityId, routeId)] || [];
+}
+
+function clearSavedPlaceMarkers() {
+  while (savedPlaceMarkers.length > 0) {
+    savedPlaceMarkers.pop().remove();
+  }
+}
+
+function focusSavedPlace(place, animate = true) {
+  if (!place) return;
+  stopFollowingBus();
+  state.activePlaceId = place.id;
+  renderRoutePlacesStrip();
+  if (animate) {
+    map.flyTo({ center: [place.lon, place.lat], zoom: 15.5, duration: 600 });
+  } else {
+    map.jumpTo({ center: [place.lon, place.lat], zoom: 15.5 });
+  }
+}
+
+function fitSelectedRouteBounds() {
+  const details = state.selectedRouteDetails;
+  if (!details) return;
+  state.activePlaceId = null;
+  renderRoutePlacesStrip();
+  const dirs = details.directions || [];
+  let activeDirs = dirs;
+  if (state.selectedDirection !== "all") {
+    activeDirs = dirs.filter((d) => d.directionId === state.selectedDirection);
+    if (activeDirs.length === 0) activeDirs = dirs.slice(0, 1);
+  }
+  const pts = [];
+  for (const dir of activeDirs) {
+    for (const pt of dir.shape || []) pts.push([pt[1], pt[0]]);
+  }
+  for (const b of getVisibleRouteVehicles()) pts.push([b.lon, b.lat]);
+  if (pts.length > 1) {
+    const bounds = new maplibregl.LngLatBounds(pts[0], pts[0]);
+    for (const p of pts) bounds.extend(p);
+    map.fitBounds(bounds, { padding: 48, maxZoom: 15, duration: 550 });
+  }
+}
+
+function renderSavedPlaceMarkers() {
+  clearSavedPlaceMarkers();
+  if (!state.selectedRouteId) return;
+  const places = getPlacesForRoute(state.currentCity.id, state.selectedRouteId);
+  for (const p of places) {
+    const el = document.createElement("div");
+    el.className = "saved-place-marker";
+    el.innerHTML = `<div class="saved-place-pill"><span>📍</span><span>${escapeHtml(p.label)}</span></div><div class="saved-place-stem"></div>`;
+    el.addEventListener("click", (e) => {
+      e.stopPropagation();
+      focusSavedPlace(p, true);
+      showToast(`${p.label}: ${p.address}`);
+    });
+    const marker = new maplibregl.Marker({ element: el, anchor: "bottom" })
+      .setLngLat([p.lon, p.lat])
+      .addTo(map);
+    savedPlaceMarkers.push(marker);
+  }
+}
+
+function renderRoutePlacesStrip() {
+  if (!state.selectedRouteId) {
+    els.routePlacesStrip.innerHTML = "";
+    return;
+  }
+  const places = getPlacesForRoute(state.currentCity.id, state.selectedRouteId);
+  let html = "";
+  for (const p of places) {
+    const activeClass = state.activePlaceId === p.id ? " active" : "";
+    html += `<button class="place-chip${activeClass}" data-place-id="${escapeHtml(p.id)}" title="${escapeHtml(p.address)}">
+      <span>📍 ${escapeHtml(p.label)}</span>
+    </button>`;
+  }
+  if (places.length > 0) {
+    html += `<button class="place-chip fit-chip" id="fitWholeRouteBtn" title="Näytä koko reitti kartalla">Koko reitti</button>`;
+  }
+  html += `<button class="place-chip add-chip" id="openPlaceModalBtn" title="Lisää tai muokkaa linjan osoitteita">+ Osoite</button>`;
+
+  els.routePlacesStrip.innerHTML = html;
+
+  els.routePlacesStrip.querySelectorAll(".place-chip[data-place-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const place = places.find((x) => x.id === btn.dataset.placeId);
+      if (place) focusSavedPlace(place, true);
+    });
+  });
+
+  const fitBtn = document.getElementById("fitWholeRouteBtn");
+  if (fitBtn) fitBtn.addEventListener("click", fitSelectedRouteBounds);
+
+  const addBtn = document.getElementById("openPlaceModalBtn");
+  if (addBtn) addBtn.addEventListener("click", openPlaceModal);
+}
+
+function addPlaceToCurrentRoute({ label, address, lat, lon }) {
+  if (!state.selectedRouteId) return;
+  const key = getRoutePlacesKey(state.currentCity.id, state.selectedRouteId);
+  const list = [...(state.routePlaces[key] || [])];
+  const cleanLabel = (label || "").trim() || (address || "").split(",")[0].trim() || "Oma osoite";
+  const place = {
+    id: "p_" + Date.now().toString(36) + Math.random().toString(36).slice(2, 5),
+    label: cleanLabel,
+    address: address || cleanLabel,
+    lat: Math.round(lat * 1e6) / 1e6,
+    lon: Math.round(lon * 1e6) / 1e6,
+  };
+  list.push(place);
+  state.routePlaces[key] = list;
+  persistRoutePlacesStore(state.routePlaces);
+  closePlaceModal();
+  renderRoutePlacesStrip();
+  renderSavedPlaceMarkers();
+  focusSavedPlace(place, true);
+  showToast(`Osoite tallennettu: ${place.label}`);
+}
+
+function deletePlaceFromCurrentRoute(placeId) {
+  if (!state.selectedRouteId) return;
+  const key = getRoutePlacesKey(state.currentCity.id, state.selectedRouteId);
+  const next = (state.routePlaces[key] || []).filter((p) => p.id !== placeId);
+  if (next.length > 0) state.routePlaces[key] = next;
+  else delete state.routePlaces[key];
+  persistRoutePlacesStore(state.routePlaces);
+  if (state.activePlaceId === placeId) state.activePlaceId = null;
+  renderRoutePlacesStrip();
+  renderSavedPlaceMarkers();
+  renderPlaceModalContent([]);
+}
+
+function openPlaceModal() {
+  if (!state.selectedRouteId || !state.selectedRouteDetails) return;
+  els.placeModalTitle.textContent = `Linja ${state.selectedRouteDetails.shortName} – Osoitteet`;
+  els.placeLabelInput.value = "";
+  els.placeAddressInput.value = "";
+  els.placeAddressInput.placeholder =
+    state.currentCity.id === "lahti"
+      ? "Kirjoita osoite (esim. Aleksanterinkatu 10)..."
+      : "Kirjoita osoite (esim. Skinnarilankatu 34)...";
+  renderPlaceModalContent([]);
+  els.placeModal.classList.remove("hidden");
+  setTimeout(() => els.placeAddressInput.focus(), 60);
+}
+
+function closePlaceModal() {
+  els.placeModal.classList.add("hidden");
+}
+
+function renderPlaceModalContent(searchResults, isSearching = false) {
+  const saved = getPlacesForRoute(state.currentCity.id, state.selectedRouteId);
+  let html = "";
+
+  if (isSearching) {
+    html += `<div class="dep-empty" style="padding:18px">Haetaan osoitteita…</div>`;
+  } else if (searchResults && searchResults.length > 0) {
+    html += `<div class="place-section-heading">Valitse osoite tallennettavaksi</div>`;
+    html += searchResults
+      .map(
+        (item, idx) => `<button class="route-item" data-geo-idx="${idx}">
+          <div class="route-item-text">
+            <div class="route-item-num">📍 ${escapeHtml(item.title)}</div>
+            <div class="route-item-name">${escapeHtml(item.subtitle)}</div>
+          </div>
+        </button>`
+      )
+      .join("");
+  } else if (els.placeAddressInput.value.trim().length >= 3) {
+    html += `<div class="dep-empty" style="padding:18px">Osoitetta ei löytynyt — kokeile tarkempaa kadunnimeä.</div>`;
+  }
+
+  if (saved.length > 0) {
+    html += `<div class="place-section-heading">Tallennetut osoitteet (Linja ${escapeHtml(state.selectedRouteDetails?.shortName || "")})</div>`;
+    html += saved
+      .map(
+        (p) => `<div class="saved-place-row">
+          <button class="saved-place-main" data-jump-place="${escapeHtml(p.id)}">
+            <div class="route-item-num">📍 ${escapeHtml(p.label)}</div>
+            <div class="route-item-name">${escapeHtml(p.address)}</div>
+          </button>
+          <button class="saved-place-del" data-del-place="${escapeHtml(p.id)}" type="button">Poista</button>
+        </div>`
+      )
+      .join("");
+  } else if (!isSearching && (!searchResults || searchResults.length === 0)) {
+    html += `<div class="dep-empty" style="padding:22px 16px">
+      Ei vielä tallennettuja osoitteita tälle linjalle.<br/>
+      Kirjoita osoite yllä olevaan kenttään tai tallenna nykyinen GPS-sijaintisi.
+    </div>`;
+  }
+
+  els.placeResultsList.innerHTML = html;
+
+  els.placeResultsList.querySelectorAll("[data-geo-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const item = searchResults[parseInt(btn.dataset.geoIdx, 10)];
+      if (!item) return;
+      addPlaceToCurrentRoute({
+        label: els.placeLabelInput.value.trim() || item.title,
+        address: item.fullAddress,
+        lat: item.lat,
+        lon: item.lon,
+      });
+    });
+  });
+
+  els.placeResultsList.querySelectorAll("[data-jump-place]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const p = saved.find((x) => x.id === btn.dataset.jumpPlace);
+      if (p) {
+        closePlaceModal();
+        focusSavedPlace(p, true);
+      }
+    });
+  });
+
+  els.placeResultsList.querySelectorAll("[data-del-place]").forEach((btn) => {
+    btn.addEventListener("click", () => deletePlaceFromCurrentRoute(btn.dataset.delPlace));
+  });
+}
+
+async function geocodeAddressQuery(rawQuery) {
+  const q = rawQuery.trim();
+  if (q.length < 3) {
+    renderPlaceModalContent([]);
+    return;
+  }
+  renderPlaceModalContent([], true);
+
+  const cityName = state.currentCity.name;
+  const queryWithCity = q.toLowerCase().includes(cityName.toLowerCase()) ? q : `${q}, ${cityName}`;
+  const [cityLon, cityLat] = state.currentCity.center;
+
+  let results = [];
+  try {
+    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(queryWithCity)}&lat=${cityLat}&lon=${cityLon}&limit=6`;
+    const r = await fetch(url);
+    if (r.ok) {
+      const data = await r.json();
+      results = (data.features || []).map((f) => {
+        const p = f.properties || {};
+        const streetPart = [p.street || p.name, p.housenumber].filter(Boolean).join(" ").trim();
+        const title = streetPart || p.name || q;
+        const area = [p.district, p.city || p.county || cityName].filter(Boolean).join(", ");
+        const fullAddress = [title, p.city || cityName].filter(Boolean).join(", ");
+        return {
+          title,
+          subtitle: area || cityName,
+          fullAddress,
+          lon: f.geometry.coordinates[0],
+          lat: f.geometry.coordinates[1],
+        };
+      });
+    }
+  } catch {
+    // Fallback below
+  }
+
+  if (results.length === 0) {
+    try {
+      const url = `https://nominatim.openstreetmap.org/search?format=jsonv2&countrycodes=fi&limit=5&q=${encodeURIComponent(queryWithCity)}`;
+      const r = await fetch(url, { headers: { Accept: "application/json" } });
+      if (r.ok) {
+        const arr = await r.json();
+        results = (arr || []).map((it) => {
+          const parts = (it.display_name || "").split(",").map((s) => s.trim());
+          const title = parts.slice(0, 2).join(" ") || q;
+          return {
+            title,
+            subtitle: parts.slice(2, 4).join(", ") || cityName,
+            fullAddress: parts.slice(0, 3).join(", "),
+            lat: parseFloat(it.lat),
+            lon: parseFloat(it.lon),
+          };
+        });
+      }
+    } catch {
+      // Ignore network errors
+    }
+  }
+
+  // Only render if query hasn't changed while fetching
+  if (els.placeAddressInput.value.trim() === q) {
+    renderPlaceModalContent(results, false);
+  }
+}
+
 function renderSelectedRouteOverlay() {
   const details = state.selectedRouteDetails;
   if (!details) {
     els.directionBar.classList.add("hidden");
     els.headerTitle.textContent = "Kaikki linjat";
+    clearSavedPlaceMarkers();
+    els.routePlacesStrip.innerHTML = "";
     if (state.mapLoaded) {
       map.getSource("route-lines")?.setData(emptyFeatureCollection());
       map.getSource("route-stops")?.setData(emptyFeatureCollection());
@@ -738,7 +1065,17 @@ async function selectRoute(routeId, fitBounds = true, preferredDirection = null)
     history.replaceState(null, "", `#linja=${encodeURIComponent(details.id)}`);
 
     const coords = renderSelectedRouteOverlay();
+    state.activePlaceId = null;
+    renderRoutePlacesStrip();
+    renderSavedPlaceMarkers();
     renderVehicles();
+
+    // If user has saved address(es) on this line, zoom straight to the first saved address!
+    const savedPlaces = getPlacesForRoute(cityId, details.id);
+    if (fitBounds && savedPlaces.length > 0) {
+      focusSavedPlace(savedPlaces[0], true);
+      return;
+    }
 
     const liveOnRoute = getVisibleRouteVehicles();
     if (fitBounds) {
@@ -839,6 +1176,9 @@ async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
   state.selectedRouteId = null;
   state.selectedRouteDetails = null;
   state.selectedDirection = "all";
+  state.activePlaceId = null;
+  clearSavedPlaceMarkers();
+  els.routePlacesStrip.innerHTML = "";
   clearAllBusMarkers();
   scheduleEngine.setCity(city.id);
 
@@ -1169,11 +1509,17 @@ function renderRouteList(query) {
   for (const r of filtered) {
     const cnt = activeCounts.get(r.id) || 0;
     const isActive = state.selectedRouteId === r.id;
+    const savedForRoute = getPlacesForRoute(state.currentCity.id, r.id);
+    const savedBadge =
+      savedForRoute.length > 0
+        ? `<span class="route-saved-badge">📍 ${escapeHtml(savedForRoute.map((p) => p.label).join(", "))}</span>`
+        : "";
     html += `<button class="route-item${isActive ? " active" : ""}" data-route-id="${escapeHtml(r.id)}">
       <div class="route-bus-icon">${BUS_SVG}</div>
       <div class="route-item-text">
         <div class="route-item-num">${escapeHtml(r.shortName)}</div>
         <div class="route-item-name">${escapeHtml(r.longName || state.currentCity.brandSubtitle)}</div>
+        ${savedBadge}
       </div>
       <span class="route-active-pill${cnt === 0 ? " none" : ""}">${cnt > 0 ? `${cnt} ajossa` : "—"}</span>
     </button>`;
@@ -1443,6 +1789,35 @@ els.closeInfoCardBtn.addEventListener("click", closeInfoCard);
 els.stopSearchBtn.addEventListener("click", openStopModal);
 els.closeStopModalBtn.addEventListener("click", closeStopModal);
 els.stopSearchInput.addEventListener("input", (e) => renderStopList(e.target.value));
+els.closePlaceModalBtn.addEventListener("click", closePlaceModal);
+els.placeAddressInput.addEventListener("input", (e) => {
+  clearTimeout(placeSearchTimer);
+  const val = e.target.value;
+  placeSearchTimer = setTimeout(() => geocodeAddressQuery(val), 320);
+});
+els.placeUseGpsBtn.addEventListener("click", () => {
+  if (!navigator.geolocation) {
+    showToast("Selaimesi ei tue GPS-paikannusta");
+    return;
+  }
+  els.placeUseGpsBtn.textContent = "Haetaan GPS-sijaintia…";
+  navigator.geolocation.getCurrentPosition(
+    (pos) => {
+      els.placeUseGpsBtn.textContent = "📍 Tallenna nykyinen GPS-sijaintini tälle linjalle";
+      addPlaceToCurrentRoute({
+        label: els.placeLabelInput.value.trim() || "Oma sijainti",
+        address: `${pos.coords.latitude.toFixed(5)}, ${pos.coords.longitude.toFixed(5)}`,
+        lat: pos.coords.latitude,
+        lon: pos.coords.longitude,
+      });
+    },
+    () => {
+      els.placeUseGpsBtn.textContent = "📍 Tallenna nykyinen GPS-sijaintini tälle linjalle";
+      showToast("GPS-sijaintia ei saatu — salli paikannus selaimessa");
+    },
+    { enableHighAccuracy: true, timeout: 10000 }
+  );
+});
 els.locateBtn.addEventListener("click", locateUser);
 
 els.toggleStopsBtn.classList.add("active");
@@ -1460,6 +1835,7 @@ document.addEventListener("keydown", (e) => {
     closeMenu();
     closeRouteModal();
     closeStopModal();
+    closePlaceModal();
     closeInfoCard();
   }
 });
