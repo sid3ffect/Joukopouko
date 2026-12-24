@@ -109,8 +109,7 @@ const els = {
   directionToggleBtn: document.getElementById("directionToggleBtn"),
   directionLabel: document.getElementById("directionLabel"),
   clearRouteBtn: document.getElementById("clearRouteBtn"),
-  routeLiveStrip: document.getElementById("routeLiveStrip"),
-  routePlacesStrip: document.getElementById("routePlacesStrip"),
+  routeChipsStrip: document.getElementById("routeChipsStrip"),
   followBanner: document.getElementById("followBanner"),
   followBannerText: document.getElementById("followBannerText"),
   stopFollowBtn: document.getElementById("stopFollowBtn"),
@@ -510,7 +509,7 @@ function renderVehicles() {
   }
 
   if (state.selectedRouteId) {
-    renderRouteLiveStrip(visibleList);
+    renderRouteChipsStrip(visibleList);
   }
 
   if (state.followingVehicleId) {
@@ -530,12 +529,16 @@ function renderVehicles() {
   }
 }
 
-function renderRouteLiveStrip(vehiclesOnRoute) {
+function renderRouteChipsStrip(vehiclesOnRoute = getVisibleRouteVehicles()) {
   if (!state.selectedRouteId) {
-    els.routeLiveStrip.innerHTML = "";
+    els.routeChipsStrip.innerHTML = "";
     return;
   }
 
+  // Preserve horizontal swipe position across live GPS refreshes!
+  const prevScrollLeft = els.routeChipsStrip.scrollLeft;
+
+  const places = getPlacesForRoute(state.currentCity.id, state.selectedRouteId);
   const dirs = state.selectedRouteDetails?.directions || [];
   let oppositeCount = 0;
   if (dirs.length >= 2 && state.selectedDirection !== "all") {
@@ -549,17 +552,24 @@ function renderRouteLiveStrip(vehiclesOnRoute) {
     }
   }
 
-  if (!state.mqttConnected && vehiclesOnRoute.length === 0) {
-    els.routeLiveStrip.innerHTML = `<span class="live-bus-empty">Yhdistetään reaaliaikaiseen GPS-seurantaan…</span>`;
-    return;
+  let html = "";
+
+  // 1. Saved addresses first (instant 1-tap zoom)
+  for (const p of places) {
+    const activeClass = state.activePlaceId === p.id ? " active" : "";
+    html += `<button class="place-chip${activeClass}" data-place-id="${escapeHtml(p.id)}" title="${escapeHtml(p.address)}">
+      <span>📍 ${escapeHtml(p.label)}</span>
+    </button>`;
   }
 
-  let html = "";
-  if (vehiclesOnRoute.length === 0) {
-    html += `<span class="live-bus-empty">Ei busseja juuri nyt tähän suuntaan</span>`;
-  } else {
-    vehiclesOnRoute.sort((a, b) => (a.headsign || "").localeCompare(b.headsign || "", "fi"));
-    html += vehiclesOnRoute
+  // 2. Live GPS buses in selected direction
+  if (!state.mqttConnected && vehiclesOnRoute.length === 0) {
+    html += `<span class="live-bus-empty">Yhdistetään GPS…</span>`;
+  } else if (vehiclesOnRoute.length > 0) {
+    const sorted = [...vehiclesOnRoute].sort((a, b) =>
+      (a.headsign || "").localeCompare(b.headsign || "", "fi")
+    );
+    html += sorted
       .map((v) => {
         const isFollowing = state.followingVehicleId === v.vehicleId;
         const dest = v.headsign ? `→ ${escapeHtml(v.headsign)}` : `Bussi #${escapeHtml(v.vehicleId)}`;
@@ -570,23 +580,45 @@ function renderRouteLiveStrip(vehiclesOnRoute) {
         </button>`;
       })
       .join("");
+  } else if (oppositeCount === 0 && places.length === 0) {
+    html += `<span class="live-bus-empty">Ei busseja tähän suuntaan</span>`;
   }
 
+  // 3. Opposite direction quick flip chip
   if (oppositeCount > 0) {
     html += `<button class="live-bus-chip opposite-chip" id="flipToOppositeBtn" title="Käännä suunta">
-      <span>⇄ ${oppositeCount} vastakkaiseen suuntaan</span>
+      <span>⇄ ${oppositeCount} vastakkaiseen</span>
     </button>`;
   }
 
-  els.routeLiveStrip.innerHTML = html;
+  // 4. Whole route & add address controls
+  if (places.length > 0) {
+    html += `<button class="place-chip fit-chip" id="fitWholeRouteBtn" title="Näytä koko reitti kartalla">Koko reitti</button>`;
+  }
+  html += `<button class="place-chip add-chip" id="openPlaceModalBtn" title="Lisää tai muokkaa linjan osoitteita">+ Osoite</button>`;
 
-  els.routeLiveStrip.querySelectorAll(".live-bus-chip[data-vid]").forEach((btn) => {
+  els.routeChipsStrip.innerHTML = html;
+  els.routeChipsStrip.scrollLeft = prevScrollLeft;
+
+  els.routeChipsStrip.querySelectorAll(".place-chip[data-place-id]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const place = places.find((x) => x.id === btn.dataset.placeId);
+      if (place) focusSavedPlace(place, true);
+    });
+  });
+
+  els.routeChipsStrip.querySelectorAll(".live-bus-chip[data-vid]").forEach((btn) => {
     btn.addEventListener("click", () => focusAndFollowBus(btn.dataset.vid));
   });
+
   const flipBtn = document.getElementById("flipToOppositeBtn");
-  if (flipBtn) {
-    flipBtn.addEventListener("click", cycleDirection);
-  }
+  if (flipBtn) flipBtn.addEventListener("click", cycleDirection);
+
+  const fitBtn = document.getElementById("fitWholeRouteBtn");
+  if (fitBtn) fitBtn.addEventListener("click", fitSelectedRouteBounds);
+
+  const addBtn = document.getElementById("openPlaceModalBtn");
+  if (addBtn) addBtn.addEventListener("click", openPlaceModal);
 }
 
 function focusAndFollowBus(vehicleId) {
@@ -663,7 +695,7 @@ function focusSavedPlace(place, animate = true) {
   if (!place) return;
   stopFollowingBus();
   state.activePlaceId = place.id;
-  renderRoutePlacesStrip();
+  renderRouteChipsStrip();
   if (animate) {
     map.flyTo({ center: [place.lon, place.lat], zoom: 15.5, duration: 600 });
   } else {
@@ -675,7 +707,7 @@ function fitSelectedRouteBounds() {
   const details = state.selectedRouteDetails;
   if (!details) return;
   state.activePlaceId = null;
-  renderRoutePlacesStrip();
+  renderRouteChipsStrip();
   const dirs = details.directions || [];
   let activeDirs = dirs;
   if (state.selectedDirection !== "all") {
@@ -714,40 +746,6 @@ function renderSavedPlaceMarkers() {
   }
 }
 
-function renderRoutePlacesStrip() {
-  if (!state.selectedRouteId) {
-    els.routePlacesStrip.innerHTML = "";
-    return;
-  }
-  const places = getPlacesForRoute(state.currentCity.id, state.selectedRouteId);
-  let html = "";
-  for (const p of places) {
-    const activeClass = state.activePlaceId === p.id ? " active" : "";
-    html += `<button class="place-chip${activeClass}" data-place-id="${escapeHtml(p.id)}" title="${escapeHtml(p.address)}">
-      <span>📍 ${escapeHtml(p.label)}</span>
-    </button>`;
-  }
-  if (places.length > 0) {
-    html += `<button class="place-chip fit-chip" id="fitWholeRouteBtn" title="Näytä koko reitti kartalla">Koko reitti</button>`;
-  }
-  html += `<button class="place-chip add-chip" id="openPlaceModalBtn" title="Lisää tai muokkaa linjan osoitteita">+ Osoite</button>`;
-
-  els.routePlacesStrip.innerHTML = html;
-
-  els.routePlacesStrip.querySelectorAll(".place-chip[data-place-id]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const place = places.find((x) => x.id === btn.dataset.placeId);
-      if (place) focusSavedPlace(place, true);
-    });
-  });
-
-  const fitBtn = document.getElementById("fitWholeRouteBtn");
-  if (fitBtn) fitBtn.addEventListener("click", fitSelectedRouteBounds);
-
-  const addBtn = document.getElementById("openPlaceModalBtn");
-  if (addBtn) addBtn.addEventListener("click", openPlaceModal);
-}
-
 function addPlaceToCurrentRoute({ label, address, lat, lon }) {
   if (!state.selectedRouteId) return;
   const key = getRoutePlacesKey(state.currentCity.id, state.selectedRouteId);
@@ -764,7 +762,7 @@ function addPlaceToCurrentRoute({ label, address, lat, lon }) {
   state.routePlaces[key] = list;
   persistRoutePlacesStore(state.routePlaces);
   closePlaceModal();
-  renderRoutePlacesStrip();
+  renderRouteChipsStrip();
   renderSavedPlaceMarkers();
   focusSavedPlace(place, true);
   showToast(`Osoite tallennettu: ${place.label}`);
@@ -778,7 +776,7 @@ function deletePlaceFromCurrentRoute(placeId) {
   else delete state.routePlaces[key];
   persistRoutePlacesStore(state.routePlaces);
   if (state.activePlaceId === placeId) state.activePlaceId = null;
-  renderRoutePlacesStrip();
+  renderRouteChipsStrip();
   renderSavedPlaceMarkers();
   renderPlaceModalContent([]);
 }
@@ -945,7 +943,7 @@ function renderSelectedRouteOverlay() {
     els.directionBar.classList.add("hidden");
     els.headerTitle.textContent = "Kaikki linjat";
     clearSavedPlaceMarkers();
-    els.routePlacesStrip.innerHTML = "";
+    els.routeChipsStrip.innerHTML = "";
     if (state.mapLoaded) {
       map.getSource("route-lines")?.setData(emptyFeatureCollection());
       map.getSource("route-stops")?.setData(emptyFeatureCollection());
@@ -1066,7 +1064,7 @@ async function selectRoute(routeId, fitBounds = true, preferredDirection = null)
 
     const coords = renderSelectedRouteOverlay();
     state.activePlaceId = null;
-    renderRoutePlacesStrip();
+    renderRouteChipsStrip();
     renderSavedPlaceMarkers();
     renderVehicles();
 
@@ -1178,7 +1176,7 @@ async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
   state.selectedDirection = "all";
   state.activePlaceId = null;
   clearSavedPlaceMarkers();
-  els.routePlacesStrip.innerHTML = "";
+  els.routeChipsStrip.innerHTML = "";
   clearAllBusMarkers();
   scheduleEngine.setCity(city.id);
 

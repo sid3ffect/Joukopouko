@@ -170,13 +170,13 @@ body,
   background: rgba(255, 255, 255, 0.18);
 }
 
-/* Selected Route Direction Bar & Live GPS Bus Strip */
+/* Selected Route Direction Bar & Single Swipeable Chips Bar */
 .direction-bar {
   background: var(--jouko-pink);
-  padding: 0 12px 10px;
+  padding: 0 12px 8px;
   display: flex;
   flex-direction: column;
-  gap: 7px;
+  gap: 6px;
   z-index: 890;
   box-shadow: 0 3px 10px rgba(0, 0, 0, 0.14);
 }
@@ -195,11 +195,11 @@ body,
   background: #fff;
   color: var(--ink);
   border-radius: 8px;
-  padding: 9px 12px;
+  padding: 7px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 10px;
+  gap: 8px;
   font-size: 13.5px;
   font-weight: 600;
   cursor: pointer;
@@ -220,7 +220,7 @@ body,
 .direction-swap {
   color: var(--jouko-pink);
   background: var(--jouko-pink-soft);
-  padding: 4px 8px;
+  padding: 3px 8px;
   border-radius: 999px;
   display: inline-flex;
   align-items: center;
@@ -235,8 +235,8 @@ body,
   border: none;
   background: rgba(255, 255, 255, 0.22);
   color: #fff;
-  width: 38px;
-  height: 38px;
+  width: 36px;
+  height: 36px;
   border-radius: 8px;
   display: inline-flex;
   align-items: center;
@@ -249,29 +249,35 @@ body,
   background: rgba(255, 255, 255, 0.32);
 }
 
-/* Live GPS Bus Chips under Direction Bar */
-.route-live-strip {
+/* Single Horizontally Swipeable Bar (Saved Addresses + Live Buses + Actions) */
+.route-chips-strip {
   display: flex;
+  flex-wrap: nowrap;
   align-items: center;
   gap: 6px;
   overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
   scrollbar-width: none;
-  padding-bottom: 1px;
+  padding: 1px 2px 2px 0;
 }
 
-.route-live-strip::-webkit-scrollbar {
+.route-chips-strip::-webkit-scrollbar {
   display: none;
 }
 
 .live-bus-chip {
+  flex: 0 0 auto;
   appearance: none;
   border: 1.5px solid rgba(255, 255, 255, 0.38);
   background: rgba(17, 19, 24, 0.78);
   color: #fff;
   border-radius: 999px;
-  padding: 5px 11px;
+  padding: 5px 10px;
   font-size: 12px;
   font-weight: 600;
+  font-family: inherit;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -305,33 +311,22 @@ body,
 }
 
 .live-bus-empty {
+  flex: 0 0 auto;
   color: rgba(255, 255, 255, 0.92);
   font-size: 12px;
   font-weight: 500;
-  padding: 2px 2px;
-}
-
-/* Saved Route Addresses Strip in Header */
-.route-places-strip {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  overflow-x: auto;
-  scrollbar-width: none;
-  padding-bottom: 1px;
-}
-
-.route-places-strip::-webkit-scrollbar {
-  display: none;
+  white-space: nowrap;
+  padding: 2px 4px;
 }
 
 .place-chip {
+  flex: 0 0 auto;
   appearance: none;
   border: 1.5px solid rgba(255, 255, 255, 0.92);
   background: #ffffff;
   color: var(--ink);
   border-radius: 999px;
-  padding: 4px 10px;
+  padding: 5px 10px;
   font-size: 12px;
   font-weight: 700;
   font-family: inherit;
