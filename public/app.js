@@ -66,6 +66,7 @@ const state = {
   followingVehicleId: null,
   selectedStopId: null,
   showAllStops: true,
+  onlyActiveRoutes: false,
   userPos: null,
   mqttConnected: false,
   subscribedTopic: null,
@@ -103,6 +104,8 @@ const els = {
   routeModal: document.getElementById("routeModal"),
   closeRouteModalBtn: document.getElementById("closeRouteModalBtn"),
   routeSearchInput: document.getElementById("routeSearchInput"),
+  onlyActiveRoutesBtn: document.getElementById("onlyActiveRoutesBtn"),
+  onlyActiveRoutesLabel: document.getElementById("onlyActiveRoutesLabel"),
   routeList: document.getElementById("routeList"),
   stopModal: document.getElementById("stopModal"),
   closeStopModalBtn: document.getElementById("closeStopModalBtn"),
@@ -1131,6 +1134,13 @@ function renderRouteList(query) {
     activeCounts.set(v.routeId, (activeCounts.get(v.routeId) || 0) + 1);
   }
 
+  const activeRouteCount = state.routes.filter((r) => (activeCounts.get(r.id) || 0) > 0).length;
+  els.onlyActiveRoutesBtn.classList.toggle("active", state.onlyActiveRoutes);
+  els.onlyActiveRoutesBtn.setAttribute("aria-pressed", String(state.onlyActiveRoutes));
+  els.onlyActiveRoutesLabel.textContent = state.onlyActiveRoutes
+    ? `Ajossa olevat linjat (${activeRouteCount}) ✓`
+    : `Näytä kaikki ajossa olevat linjat (${activeRouteCount})`;
+
   const totalLive = state.vehicles.size;
   let html = "";
 
@@ -1146,6 +1156,9 @@ function renderRouteList(query) {
   }
 
   const filtered = state.routes.filter((r) => {
+    if (state.onlyActiveRoutes && (activeCounts.get(r.id) || 0) === 0) {
+      return false;
+    }
     if (!q) return true;
     return (
       r.shortName.toLowerCase().includes(q) ||
@@ -1166,8 +1179,12 @@ function renderRouteList(query) {
     </button>`;
   }
 
-  if (!filtered.length && q) {
-    html = `<div class="dep-empty" style="padding:28px">Hakusanalla "${escapeHtml(query)}" ei löytynyt linjoja.</div>`;
+  if (!filtered.length) {
+    if (state.onlyActiveRoutes && !q) {
+      html += `<div class="dep-empty" style="padding:28px">Ei ajossa olevia linjoja juuri nyt.</div>`;
+    } else if (q) {
+      html = `<div class="dep-empty" style="padding:28px">Hakusanalla "${escapeHtml(query)}" ei löytynyt linjoja.</div>`;
+    }
   }
 
   els.routeList.innerHTML = html;
@@ -1415,6 +1432,10 @@ els.brandBtn.addEventListener("click", () => {
 els.selectRouteBtn.addEventListener("click", openRouteModal);
 els.closeRouteModalBtn.addEventListener("click", closeRouteModal);
 els.routeSearchInput.addEventListener("input", (e) => renderRouteList(e.target.value));
+els.onlyActiveRoutesBtn.addEventListener("click", () => {
+  state.onlyActiveRoutes = !state.onlyActiveRoutes;
+  renderRouteList(els.routeSearchInput.value);
+});
 els.directionToggleBtn.addEventListener("click", cycleDirection);
 els.clearRouteBtn.addEventListener("click", () => selectRoute(null));
 els.stopFollowBtn.addEventListener("click", stopFollowingBus);

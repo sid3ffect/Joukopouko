@@ -992,6 +992,53 @@ body,
   border-color: var(--jouko-pink);
 }
 
+.modal-filter-row {
+  max-width: 640px;
+  margin: 8px auto 0;
+  display: flex;
+  align-items: center;
+}
+
+.filter-pill-btn {
+  appearance: none;
+  border: 1.5px solid var(--border);
+  background: #fff;
+  color: var(--ink);
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 13px;
+  font-weight: 700;
+  font-family: inherit;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.filter-pill-btn:hover {
+  border-color: var(--jouko-pink);
+  background: #fff7fb;
+}
+
+.filter-pill-btn.active {
+  background: var(--jouko-pink);
+  border-color: var(--jouko-pink);
+  color: #fff;
+}
+
+.filter-live-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--live-green);
+  flex-shrink: 0;
+}
+
+.filter-pill-btn.active .filter-live-dot {
+  background: #86efac;
+}
+
 .modal-list {
   flex: 1;
   overflow-y: auto;
