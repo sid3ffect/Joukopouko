@@ -9,6 +9,7 @@ const DEFAULT_CITIES = [
     zoom: 12.6,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, Yliopisto, Lavolankatu)...",
     routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 5, Yliopisto)...",
+    addressPlaceholder: "Kirjoita osoite (esim. Skinnarilankatu 34)...",
   },
   {
     id: "lahti",
@@ -20,6 +21,31 @@ const DEFAULT_CITIES = [
     zoom: 12.4,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Kauppatori, Matkakeskus, Mukkula)...",
     routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 4, Kauppatori)...",
+    addressPlaceholder: "Kirjoita osoite (esim. Aleksanterinkatu 10)...",
+  },
+  {
+    id: "jyvaskyla",
+    name: "Jyväskylä",
+    brandSubtitle: "Jyväskylän seudun joukkoliikenne (Linkki)",
+    authorityName: "Linkki",
+    mqttTopic: "/gtfsrt/vp/LINKKI/#",
+    center: [25.7473, 62.2426],
+    zoom: 12.5,
+    stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, Mattilanniemi, Keltinmäki)...",
+    routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 12, Keskusta)...",
+    addressPlaceholder: "Kirjoita osoite (esim. Kauppakatu 20)...",
+  },
+  {
+    id: "tampere",
+    name: "Tampere",
+    brandSubtitle: "Tampereen seudun joukkoliikenne (Nysse)",
+    authorityName: "Nysse",
+    mqttTopic: "/gtfsrt/vp/tampere/#",
+    center: [23.761, 61.4978],
+    zoom: 12.4,
+    stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskustori, Hervanta, Sorin aukio)...",
+    routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 3, Hervanta)...",
+    addressPlaceholder: "Kirjoita osoite (esim. Hämeenkatu 10)...",
   },
 ];
 
@@ -73,6 +99,7 @@ const state = {
   currentCity: initialCityObj,
   routes: [],
   routesById: new Map(),
+  routesByShortName: new Map(),
   routeDetailsCache: new Map(), // `${cityId}:${routeId}` -> details
   stops: [],
   stopsById: new Map(),
@@ -765,9 +792,7 @@ function openPlaceModal() {
   els.placeLabelInput.value = "";
   els.placeAddressInput.value = "";
   els.placeAddressInput.placeholder =
-    state.currentCity.id === "lahti"
-      ? "Kirjoita osoite (esim. Aleksanterinkatu 10)..."
-      : "Kirjoita osoite (esim. Skinnarilankatu 34)...";
+    state.currentCity.addressPlaceholder || "Kirjoita osoite...";
   renderPlaceModalContent([]);
   els.placeModal.classList.remove("hidden");
   setTimeout(() => els.placeAddressInput.focus(), 60);
@@ -1188,6 +1213,7 @@ async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
       const rData = await routesRes.json();
       state.routes = rData.routes || [];
       state.routesById = new Map(state.routes.map((r) => [r.id, r]));
+      state.routesByShortName = new Map(state.routes.map((r) => [r.shortName, r]));
     }
     if (stopsRes.ok) {
       const sData = await stopsRes.json();
@@ -1198,8 +1224,12 @@ async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
 
     // Re-enrich any vehicles that already arrived while routes/stops were fetching
     for (const v of state.vehicles.values()) {
-      const rMeta = state.routesById.get(v.routeId);
+      const rMeta =
+        state.routesById.get(v.routeId) ||
+        state.routesByShortName.get(v.routeShortName) ||
+        state.routesByShortName.get(v.routeId);
       if (rMeta) {
+        v.routeId = rMeta.id;
         v.routeShortName = rMeta.shortName;
         v.routeLongName = rMeta.longName;
       }
@@ -1678,9 +1708,14 @@ function connectDirectMqtt() {
         const vehicleId = String(vp.vehicle?.id || entity.id || topicVehicleId || "");
         if (!vehicleId) continue;
 
-        const routeId = vp.trip?.routeId || topicRouteId || "";
+        const rawRouteId = vp.trip?.routeId || topicRouteId || "";
         const tripId = vp.trip?.tripId || topicTripId || "";
-        const routeMeta = state.routesById.get(routeId);
+        const routeMeta =
+          state.routesById.get(rawRouteId) ||
+          state.routesById.get(topicRouteId) ||
+          state.routesByShortName.get(topicShortName) ||
+          state.routesByShortName.get(rawRouteId);
+        const routeId = routeMeta ? routeMeta.id : rawRouteId;
         const stopId = vp.stopId || topicStopId || null;
         const nextStop = stopId ? state.stopsById.get(stopId) : null;
         const speedMs = typeof vp.position.speed === "number" ? vp.position.speed : 0;
