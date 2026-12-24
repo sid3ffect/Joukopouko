@@ -7,8 +7,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="Jouko" />
-  <meta name="description" content="Reaaliaikainen Lappeenrannan seudun bussien GPS-seuranta ja pysäkkiaikataulut." />
-  <title>Jouko – Lappeenrannan bussiseuranta</title>
+  <meta name="description" content="Reaaliaikainen bussien GPS-seuranta ja pysäkkiaikataulut – Lappeenranta & Lahti." />
+  <title>Jouko – Bussiseuranta</title>
 
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
@@ -28,9 +28,19 @@
   <div id="app">
     <!-- Jouko Signature Magenta Header -->
     <header class="app-header">
-      <button id="brandBtn" class="brand-btn" title="Näytä kaikki linjat">Jouko</button>
+      <div class="header-left">
+        <button id="menuBtn" class="icon-btn" aria-label="Avaa valikko ja vaihda kaupunki" title="Valikko / Vaihda kaupunki">
+          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <line x1="3" y1="6" x2="21" y2="6" />
+            <line x1="3" y1="12" x2="21" y2="12" />
+            <line x1="3" y1="18" x2="21" y2="18" />
+          </svg>
+        </button>
+        <button id="brandBtn" class="brand-btn" title="Näytä kaikki linjat">Jouko</button>
+      </div>
       <div class="header-center">
         <span id="headerTitle" class="header-title">Kaikki linjat</span>
+        <span id="headerCity" class="header-city">Lappeenranta</span>
       </div>
       <div class="header-actions">
         <span id="liveBadge" class="live-badge connecting" title="Reaaliaikainen GPS-yhteys">
@@ -68,7 +78,6 @@
           </svg>
         </button>
       </div>
-      <!-- Tappable Live GPS Buses on Selected Line -->
       <div id="routeLiveStrip" class="route-live-strip"></div>
     </div>
 
@@ -125,7 +134,32 @@
       <button id="selectRouteBtn" class="primary-cta">Valitse linja</button>
     </footer>
 
-    <!-- Fullscreen Route Picker Modal (matches Jouko screenshot #3) -->
+    <!-- City Switcher / App Menu Drawer -->
+    <div id="menuOverlay" class="drawer-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+      <div class="drawer-panel">
+        <div class="drawer-header">
+          <div>
+            <div class="drawer-brand">Jouko</div>
+            <div class="drawer-sub">Reaaliaikainen bussiseuranta</div>
+          </div>
+          <button id="closeMenuBtn" class="icon-btn" aria-label="Sulje valikko">
+            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="drawer-body">
+          <h2 id="menuTitle" class="drawer-section-title">Valitse kaupunki</h2>
+          <div id="cityList" class="city-list"></div>
+          <p class="drawer-hint">
+            Valittu kaupunki tallentuu automaattisesti tälle laitteelle, ja sovellus aukeaa jatkossa suoraan siihen.
+          </p>
+        </div>
+      </div>
+    </div>
+
+    <!-- Fullscreen Route Picker Modal -->
     <div id="routeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="routeModalTitle">
       <div class="modal-header">
         <span class="modal-brand">Jouko</span>
@@ -142,7 +176,7 @@
           id="routeSearchInput"
           type="search"
           class="modal-search"
-          placeholder="Hae linjaa tai määränpäätä (esim. 1, Yliopisto)..."
+          placeholder="Hae linjaa tai määränpäätä..."
           autocomplete="off"
         />
       </div>
@@ -166,7 +200,7 @@
           id="stopSearchInput"
           type="search"
           class="modal-search"
-          placeholder="Kirjoita pysäkin nimi (esim. Keskusta, Yliopisto, Lavolankatu)..."
+          placeholder="Kirjoita pysäkin nimi..."
           autocomplete="off"
         />
       </div>

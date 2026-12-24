@@ -1,5 +1,5 @@
-// Client-side GTFS schedule engine for 100% static PWA hosting (GitHub Pages / Cloudflare Pages).
-// Computes upcoming departures and live GPS-based delay estimates in Europe/Helsinki time.
+// Multi-city client-side GTFS schedule engine (sharded stop buckets + route trip timings).
+// Zero backend required — works 100% statically on GitHub Pages / Cloudflare Pages.
 (function (root) {
   const TIMEZONE = "Europe/Helsinki";
   const WEEKDAY_BIT = {
@@ -67,62 +67,90 @@
     return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
   }
 
+  function hashStopBucket(stopId, bucketCount) {
+    const s = String(stopId);
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0) % bucketCount;
+  }
+
   class ScheduleEngine {
     constructor() {
-      this.loaded = false;
-      this.loadingPromise = null;
-      this.data = null;
-      this.stopIdxById = new Map();
-      this.stopDepsIndex = new Map(); // stopIdx -> [{ tripId, routeIdx, serviceIdx, headsignIdx, seq, depSec, isLast }]
+      this.cityId = null;
+      this.calendarsData = null;
+      this.calendarsPromise = null;
+      this.bucketCache = new Map(); // `${cityId}:${bucketIdx}` -> { [stopId]: [[tripId, rIdx, sIdx, hsIdx, seq, depSec], ...] }
+      this.tripTimings = new Map(); // tripId -> [stopId, seq, depSec, ...] (populated lazily from route JSON)
     }
 
-    async ensureLoaded(url = "./data/schedules.json") {
-      if (this.loaded) return true;
-      if (this.loadingPromise) return this.loadingPromise;
+    setCity(cityId) {
+      if (this.cityId === cityId) return;
+      this.cityId = cityId;
+      this.calendarsData = null;
+      this.calendarsPromise = null;
+      this.tripTimings.clear();
+    }
 
-      this.loadingPromise = fetch(url)
+    registerRouteTrips(tripsObj) {
+      if (!tripsObj) return;
+      for (const [tripId, flat] of Object.entries(tripsObj)) {
+        this.tripTimings.set(tripId, flat);
+      }
+    }
+
+    async ensureCalendarsLoaded(cityId) {
+      if (this.cityId !== cityId) this.setCity(cityId);
+      if (this.calendarsData) return true;
+      if (this.calendarsPromise) return this.calendarsPromise;
+
+      const targetCity = cityId;
+      this.calendarsPromise = fetch(`./data/${encodeURIComponent(targetCity)}/calendars.json`)
         .then((r) => {
           if (!r.ok) throw new Error(`HTTP ${r.status}`);
           return r.json();
         })
         .then((json) => {
-          this.data = json;
-          this.stopIdxById.clear();
-          json.stopIds.forEach((id, idx) => this.stopIdxById.set(id, idx));
-
-          this.stopDepsIndex.clear();
-          for (const [tripId, tuple] of Object.entries(json.trips)) {
-            const [routeIdx, serviceIdx, , headsignIdx, flat] = tuple;
-            const totalStops = flat.length / 3;
-            for (let i = 0; i < flat.length; i += 3) {
-              const stopIdx = flat[i];
-              const seq = flat[i + 1];
-              const depSec = flat[i + 2];
-              const isLast = totalStops > 1 && i === flat.length - 3;
-              if (isLast) continue; // skip final alighting-only stop
-              let list = this.stopDepsIndex.get(stopIdx);
-              if (!list) {
-                list = [];
-                this.stopDepsIndex.set(stopIdx, list);
-              }
-              list.push({ tripId, routeIdx, serviceIdx, headsignIdx, seq, depSec });
-            }
+          if (this.cityId === targetCity) {
+            this.calendarsData = json;
           }
-          this.loaded = true;
           return true;
         })
         .catch((err) => {
-          this.loadingPromise = null;
-          console.warn("[ScheduleEngine] Load failed:", err);
+          this.calendarsPromise = null;
+          console.warn("[ScheduleEngine] calendars load failed:", err);
           return false;
         });
 
-      return this.loadingPromise;
+      return this.calendarsPromise;
+    }
+
+    async loadStopBucket(cityId, stopId) {
+      const ok = await this.ensureCalendarsLoaded(cityId);
+      if (!ok || !this.calendarsData) return null;
+      const bucketCount = this.calendarsData.bucketCount || 128;
+      const bIdx = hashStopBucket(stopId, bucketCount);
+      const cacheKey = `${cityId}:${bIdx}`;
+      if (this.bucketCache.has(cacheKey)) {
+        return this.bucketCache.get(cacheKey)[stopId] || [];
+      }
+      try {
+        const res = await fetch(`./data/${encodeURIComponent(cityId)}/stop-buckets/${bIdx}.json`);
+        if (!res.ok) return null;
+        const json = await res.json();
+        this.bucketCache.set(cacheKey, json);
+        return json[stopId] || [];
+      } catch {
+        return null;
+      }
     }
 
     getActiveServiceSet(dateInfo) {
       const active = new Set();
-      const { calendars, calendarDates } = this.data;
+      if (!this.calendarsData) return active;
+      const { calendars, calendarDates } = this.calendarsData;
       const { yyyymmdd, weekdayBit } = dateInfo;
 
       for (let i = 0; i < calendars.length; i++) {
@@ -141,10 +169,8 @@
     }
 
     estimateTripDelaySeconds(vehicle, stopsById) {
-      if (!this.loaded || !vehicle || !vehicle.tripId) return null;
-      const tuple = this.data.trips[vehicle.tripId];
-      if (!tuple) return null;
-      const flat = tuple[4];
+      if (!vehicle || !vehicle.tripId) return null;
+      const flat = this.tripTimings.get(vehicle.tripId);
       if (!flat || flat.length === 0) return null;
 
       let matchOffset = -1;
@@ -157,13 +183,10 @@
         }
       }
       if (matchOffset === -1 && vehicle.stopId) {
-        const targetStopIdx = this.stopIdxById.get(vehicle.stopId);
-        if (targetStopIdx !== undefined) {
-          for (let i = 0; i < flat.length; i += 3) {
-            if (flat[i] === targetStopIdx) {
-              matchOffset = i;
-              break;
-            }
+        for (let i = 0; i < flat.length; i += 3) {
+          if (flat[i] === vehicle.stopId) {
+            matchOffset = i;
+            break;
           }
         }
       }
@@ -178,8 +201,8 @@
 
       let expectedSec = curDepSec;
       if (vehicle.currentStatus === "IN_TRANSIT_TO" && matchOffset >= 3) {
-        const prevStopId = this.data.stopIds[flat[matchOffset - 3]];
-        const nextStopId = this.data.stopIds[flat[matchOffset]];
+        const prevStopId = flat[matchOffset - 3];
+        const nextStopId = flat[matchOffset];
         const prevStop = stopsById.get(prevStopId);
         const nextStop = stopsById.get(nextStopId);
         const prevDepSec = flat[matchOffset - 1];
@@ -196,13 +219,13 @@
       return delay;
     }
 
-    getStopDepartures(stopId, liveVehiclesMap, routesById, stopsById, limitPerRoute = 5) {
-      if (!this.loaded) return null;
+    async getStopDepartures(cityId, stopId, liveVehiclesMap, routesById, stopsById, limitPerRoute = 5) {
       const stop = stopsById.get(stopId);
-      const stopIdx = this.stopIdxById.get(stopId);
-      if (!stop || stopIdx === undefined) return null;
+      if (!stop) return null;
 
-      const deps = this.stopDepsIndex.get(stopIdx) || [];
+      const rawDeps = await this.loadStopBucket(cityId, stopId);
+      if (!rawDeps || !this.calendarsData) return null;
+
       const now = new Date();
       const todayInfo = getHelsinkiDateInfo(now);
       const yesterdayInfo = getHelsinkiDateInfo(new Date(now.getTime() - 86400 * 1000));
@@ -219,31 +242,31 @@
       const nowSec = todayInfo.secondsSinceMidnight;
       const upcoming = [];
 
-      for (const dep of deps) {
+      for (const tuple of rawDeps) {
+        // [tripId, routeIdx, serviceIdx, headsignIdx, seq, depSec]
+        const [tripId, routeIdx, serviceIdx, headsignIdx, seq, depSec] = tuple;
+
         let effectiveDepSec = null;
-        if (todayServices.has(dep.serviceIdx)) {
-          effectiveDepSec = dep.depSec;
-        } else if (nowSec < 18000 && dep.depSec >= 86400 && yesterdayServices.has(dep.serviceIdx)) {
-          effectiveDepSec = dep.depSec - 86400;
+        if (todayServices.has(serviceIdx)) {
+          effectiveDepSec = depSec;
+        } else if (nowSec < 18000 && depSec >= 86400 && yesterdayServices.has(serviceIdx)) {
+          effectiveDepSec = depSec - 86400;
         } else {
           continue;
         }
 
-        const liveVehicle = liveByTrip.get(dep.tripId);
+        const liveVehicle = liveByTrip.get(tripId);
         let realtime = false;
         let delaySec = 0;
         let estimatedSec = effectiveDepSec;
 
         if (liveVehicle) {
-          if (
-            liveVehicle.currentStopSequence != null &&
-            liveVehicle.currentStopSequence > dep.seq
-          ) {
+          if (liveVehicle.currentStopSequence != null && liveVehicle.currentStopSequence > seq) {
             continue;
           }
+          realtime = true;
           const estDelay = this.estimateTripDelaySeconds(liveVehicle, stopsById);
           if (estDelay !== null) {
-            realtime = true;
             delaySec = estDelay;
             estimatedSec = effectiveDepSec + delaySec;
           }
@@ -252,12 +275,12 @@
         const minutesUntil = Math.round((estimatedSec - nowSec) / 60);
         if (minutesUntil < -1 || minutesUntil > 360) continue;
 
-        const routeId = this.data.routeIds[dep.routeIdx];
+        const routeId = this.calendarsData.routeIds[routeIdx];
         const route = routesById.get(routeId);
-        const headsign = this.data.headsigns[dep.headsignIdx] || route?.longName || "";
+        const headsign = this.calendarsData.headsigns[headsignIdx] || route?.longName || "";
 
         upcoming.push({
-          tripId: dep.tripId,
+          tripId,
           routeId,
           routeShortName: route?.shortName || routeId,
           headsign,
@@ -290,10 +313,7 @@
       }
 
       const byRoute = [...grouped.values()].sort(naturalRouteSort);
-      return {
-        stop,
-        byRoute,
-      };
+      return { stop, byRoute };
     }
   }
 

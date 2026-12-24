@@ -1,17 +1,61 @@
-const LAPPEENRANTA_CENTER = [28.1887, 61.0587]; // [lon, lat] for MapLibre GL
-const DEFAULT_ZOOM = 12.6;
+const DEFAULT_CITIES = [
+  {
+    id: "lappeenranta",
+    name: "Lappeenranta",
+    brandSubtitle: "Lappeenrannan seudun joukkoliikenne",
+    authorityName: "Jouko",
+    mqttTopic: "/gtfsrt/vp/Lappeenranta/#",
+    center: [28.1887, 61.0587],
+    zoom: 12.6,
+    stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, Yliopisto, Lavolankatu)...",
+    routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 5, Yliopisto)...",
+  },
+  {
+    id: "lahti",
+    name: "Lahti",
+    brandSubtitle: "Lahden seudun liikenne (LSL)",
+    authorityName: "LSL",
+    mqttTopic: "/gtfsrt/vp/Lahti/#",
+    center: [25.6612, 60.9827],
+    zoom: 12.4,
+    stopPlaceholder: "Kirjoita pysäkin nimi (esim. Kauppatori, Matkakeskus, Mukkula)...",
+    routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 4, Kauppatori)...",
+  },
+];
+
+const CITY_STORAGE_KEY = "jouko_selected_city";
 const MAP_STYLE_URL = "https://tiles.openfreemap.org/styles/bright";
 const MQTT_WSS_URL = "wss://mqtt.digitransit.fi:443/";
-const MQTT_TOPIC = "/gtfsrt/vp/Lappeenranta/#";
 const STALE_VEHICLE_MS = 90 * 1000;
 const GLIDE_DURATION_MS = 850;
 
 const scheduleEngine = new window.ScheduleEngine();
 
+function getSavedCityId() {
+  try {
+    return localStorage.getItem(CITY_STORAGE_KEY) || "lappeenranta";
+  } catch {
+    return "lappeenranta";
+  }
+}
+
+function saveCityId(cityId) {
+  try {
+    localStorage.setItem(CITY_STORAGE_KEY, cityId);
+  } catch {
+    // Ignore private-mode storage errors
+  }
+}
+
+const initialCityObj =
+  DEFAULT_CITIES.find((c) => c.id === getSavedCityId()) || DEFAULT_CITIES[0];
+
 const state = {
+  cities: [...DEFAULT_CITIES],
+  currentCity: initialCityObj,
   routes: [],
   routesById: new Map(),
-  routeDetailsCache: new Map(),
+  routeDetailsCache: new Map(), // `${cityId}:${routeId}` -> details
   stops: [],
   stopsById: new Map(),
   vehicles: new Map(),
@@ -24,12 +68,19 @@ const state = {
   showAllStops: true,
   userPos: null,
   mqttConnected: false,
+  subscribedTopic: null,
   mapLoaded: false,
+  cityLoadSeq: 0,
 };
 
 const els = {
+  menuBtn: document.getElementById("menuBtn"),
+  menuOverlay: document.getElementById("menuOverlay"),
+  closeMenuBtn: document.getElementById("closeMenuBtn"),
+  cityList: document.getElementById("cityList"),
   brandBtn: document.getElementById("brandBtn"),
   headerTitle: document.getElementById("headerTitle"),
+  headerCity: document.getElementById("headerCity"),
   liveBadge: document.getElementById("liveBadge"),
   liveCount: document.getElementById("liveCount"),
   stopSearchBtn: document.getElementById("stopSearchBtn"),
@@ -60,13 +111,13 @@ const els = {
   toast: document.getElementById("toast"),
 };
 
-// MapLibre GL Vector Map (native Retina/3x sharpness, smooth 60fps zoom, zero API key!)
+// MapLibre GL Vector Map (centered immediately on saved city!)
 const map = new maplibregl.Map({
   container: "map",
   style: MAP_STYLE_URL,
-  center: LAPPEENRANTA_CENTER,
-  zoom: DEFAULT_ZOOM,
-  minZoom: 9,
+  center: state.currentCity.center,
+  zoom: state.currentCity.zoom,
+  minZoom: 8.5,
   maxZoom: 18.5,
   pitchWithRotate: false,
   dragRotate: false,
@@ -82,14 +133,12 @@ map.addControl(
   "bottom-left"
 );
 
-// Disable touch rotation so mobile pinch-zoom stays clean north-up
 if (map.touchZoomRotate && map.touchZoomRotate.disableRotation) {
   map.touchZoomRotate.disableRotation();
 }
 
-// Bus marker registry with smooth geographic [lon, lat] interpolation (zero zoom drift!)
-// vehicleId -> { marker, el, wrap, halo, headingRing, pill, curLon, curLat, fromLon, fromLat, toLon, toLat, animStart }
 const busMarkers = new Map();
+let mqttClient = null;
 let userMarker = null;
 let stopRefreshTimer = null;
 let toastTimer = null;
@@ -119,7 +168,7 @@ function emptyFeatureCollection() {
   return { type: "FeatureCollection", features: [] };
 }
 
-// Initialize crisp WebGL vector layers for route lines & stops once style loads
+// Initialize WebGL layers once map style loads
 map.on("load", () => {
   state.mapLoaded = true;
 
@@ -127,7 +176,6 @@ map.on("load", () => {
   map.addSource("route-stops", { type: "geojson", data: emptyFeatureCollection() });
   map.addSource("all-stops", { type: "geojson", data: emptyFeatureCollection() });
 
-  // Secondary route direction line (slightly darker, behind primary)
   map.addLayer({
     id: "route-lines-secondary",
     type: "line",
@@ -141,7 +189,6 @@ map.on("load", () => {
     },
   });
 
-  // Primary route direction line
   map.addLayer({
     id: "route-lines-primary",
     type: "line",
@@ -155,7 +202,6 @@ map.on("load", () => {
     },
   });
 
-  // All stops layer (visible when zoomed in on "Kaikki linjat")
   map.addLayer({
     id: "all-stops-layer",
     type: "circle",
@@ -178,7 +224,6 @@ map.on("load", () => {
     },
   });
 
-  // Selected route stops layer (always visible when a route is selected)
   map.addLayer({
     id: "route-stops-layer",
     type: "circle",
@@ -202,7 +247,6 @@ map.on("load", () => {
     },
   });
 
-  // Click handlers for stops
   const handleStopClick = (e) => {
     const feat = e.features && e.features[0];
     if (!feat || !feat.properties?.id) return;
@@ -222,7 +266,6 @@ map.on("load", () => {
     });
   }
 
-  // Close info card when tapping empty map
   map.on("click", (e) => {
     const hits = map.queryRenderedFeatures(e.point, {
       layers: ["route-stops-layer", "all-stops-layer"],
@@ -230,7 +273,6 @@ map.on("load", () => {
     if (hits.length === 0) closeInfoCard();
   });
 
-  // Populate any data already loaded before map style finished
   updateAllStopsSource();
   if (state.selectedRouteDetails) {
     renderSelectedRouteOverlay();
@@ -241,7 +283,7 @@ map.on("dragstart", () => {
   if (state.followingVehicleId) stopFollowingBus();
 });
 
-// Geographic interpolation loop (smooth driving glide with 0 zoom drift!)
+// Geographic interpolation loop (smooth driving glide with zero zoom drift!)
 function ensureGlideLoop() {
   if (animFrameId !== null) return;
   const tick = (now) => {
@@ -307,10 +349,7 @@ function createBusMarkerEntry(v, isSelected, showHalo) {
     openBusCard(v.vehicleId);
   });
 
-  const marker = new maplibregl.Marker({
-    element: el,
-    anchor: "center",
-  })
+  const marker = new maplibregl.Marker({ element: el, anchor: "center" })
     .setLngLat([v.lon, v.lat])
     .addTo(map);
 
@@ -350,11 +389,9 @@ function updateBusMarkerEntry(entry, v, isSelected, showHalo) {
     entry.headingRing.style.display = "none";
   }
 
-  // Smoothly glide in geographic coordinates if bus moved
   if (entry.toLon !== v.lon || entry.toLat !== v.lat) {
     const distDeg = Math.hypot(v.lon - entry.curLon, v.lat - entry.curLat);
     if (distDeg > 0.015) {
-      // Large jump (> ~1 km): snap immediately
       entry.curLon = entry.fromLon = entry.toLon = v.lon;
       entry.curLat = entry.fromLat = entry.toLat = v.lat;
       entry.animStart = performance.now() - GLIDE_DURATION_MS;
@@ -368,6 +405,14 @@ function updateBusMarkerEntry(entry, v, isSelected, showHalo) {
       ensureGlideLoop();
     }
   }
+}
+
+function clearAllBusMarkers() {
+  for (const entry of busMarkers.values()) {
+    entry.marker.remove();
+  }
+  busMarkers.clear();
+  state.vehicles.clear();
 }
 
 function shouldShowVehicle(v) {
@@ -435,7 +480,6 @@ function renderVehicles() {
     renderRouteLiveStrip(visibleList);
   }
 
-  // Smoothly pan camera to follow bus in live GPS follow mode
   if (state.followingVehicleId) {
     const followed = state.vehicles.get(state.followingVehicleId);
     if (followed) {
@@ -567,7 +611,6 @@ function updateAllStopsSource() {
   });
 }
 
-// Render selected route polylines & stop dots via WebGL GeoJSON layers
 function renderSelectedRouteOverlay() {
   const details = state.selectedRouteDetails;
   if (!details) {
@@ -607,7 +650,7 @@ function renderSelectedRouteOverlay() {
 
   for (const dir of activeDirs) {
     if (dir.shape && dir.shape.length > 1) {
-      const coords = dir.shape.map((pt) => [pt[1], pt[0]]); // [lat, lon] -> [lon, lat]
+      const coords = dir.shape.map((pt) => [pt[1], pt[0]]);
       const isSecondary = state.selectedDirection === "all" && dir.directionId === 1;
       lineFeatures.push({
         type: "Feature",
@@ -641,7 +684,24 @@ function renderSelectedRouteOverlay() {
   return allCoordsLngLat;
 }
 
-// Select Route — shows one direction at a time (e.g. Yliopisto → Matkakeskus), tap direction bar to flip!
+async function fetchRouteDetails(cityId, routeId) {
+  const cacheKey = `${cityId}:${routeId}`;
+  if (state.routeDetailsCache.has(cacheKey)) {
+    return state.routeDetailsCache.get(cacheKey);
+  }
+  const routeMeta = state.routesById.get(routeId);
+  const fileKey = routeMeta?.fileKey || safeRouteFileName(routeId);
+  const res = await fetch(`./data/${encodeURIComponent(cityId)}/routes/${fileKey}.json`);
+  if (!res.ok) throw new Error("Linjan haku epäonnistui");
+  const details = await res.json();
+  state.routeDetailsCache.set(cacheKey, details);
+  if (details.trips && state.currentCity.id === cityId) {
+    scheduleEngine.registerRouteTrips(details.trips);
+  }
+  return details;
+}
+
+// Select Route — shows one direction at a time, tap "Käännä ⇄" to flip!
 async function selectRoute(routeId, fitBounds = true, preferredDirection = null) {
   closeRouteModal();
   closeInfoCard();
@@ -658,23 +718,14 @@ async function selectRoute(routeId, fitBounds = true, preferredDirection = null)
   }
 
   try {
-    let details = state.routeDetailsCache.get(routeId);
-    if (!details) {
-      const routeMeta = state.routesById.get(routeId);
-      const fileKey = routeMeta?.fileKey || safeRouteFileName(routeId);
-      const res = await fetch(`./data/routes/${fileKey}.json`);
-      if (!res.ok) throw new Error("Linjan haku epäonnistui");
-      details = await res.json();
-      state.routeDetailsCache.set(routeId, details);
-    }
+    const cityId = state.currentCity.id;
+    const details = await fetchRouteDetails(cityId, routeId);
+    if (state.currentCity.id !== cityId) return;
 
     state.selectedRouteId = details.id;
     state.selectedRouteDetails = details;
     const dirs = details.directions || [];
-    if (
-      preferredDirection !== null &&
-      dirs.some((d) => d.directionId === preferredDirection)
-    ) {
+    if (preferredDirection !== null && dirs.some((d) => d.directionId === preferredDirection)) {
       state.selectedDirection = preferredDirection;
     } else if (dirs.length > 0) {
       state.selectedDirection = dirs[0].directionId;
@@ -698,7 +749,7 @@ async function selectRoute(routeId, fitBounds = true, preferredDirection = null)
         map.flyTo({ center: [liveOnRoute[0].lon, liveOnRoute[0].lat], zoom: 14, duration: 550 });
       }
     }
-  } catch (err) {
+  } catch {
     showToast("Linjan tietoja ei voitu ladata");
   }
 }
@@ -714,6 +765,145 @@ function cycleDirection() {
       : dirs[0].directionId;
   renderSelectedRouteOverlay();
   renderVehicles();
+}
+
+// City Switching & Menu Drawer
+function openMenu() {
+  renderCityList();
+  els.menuOverlay.classList.remove("hidden");
+}
+
+function closeMenu() {
+  els.menuOverlay.classList.add("hidden");
+}
+
+function renderCityList() {
+  els.cityList.innerHTML = state.cities
+    .map((city) => {
+      const isActive = city.id === state.currentCity.id;
+      const meta =
+        city.routesCount && city.stopsCount
+          ? `${city.routesCount} linjaa · ${city.stopsCount} pysäkkiä`
+          : "Reaaliaikainen GPS-seuranta";
+      return `<button class="city-card${isActive ? " active" : ""}" data-city-id="${escapeHtml(city.id)}">
+        <div>
+          <div class="city-card-name">${escapeHtml(city.name)}</div>
+          <div class="city-card-sub">${escapeHtml(city.brandSubtitle)}</div>
+          <div class="city-card-meta">${escapeHtml(meta)}</div>
+        </div>
+        ${isActive ? `<span class="city-check" aria-label="Valittu">✓</span>` : ""}
+      </button>`;
+    })
+    .join("");
+
+  els.cityList.querySelectorAll(".city-card").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const id = btn.dataset.cityId;
+      closeMenu();
+      if (id && id !== state.currentCity.id) {
+        switchCity(id, true);
+      }
+    });
+  });
+}
+
+function subscribeCityMqtt(topic) {
+  if (!mqttClient || !state.mqttConnected) return;
+  if (state.subscribedTopic && state.subscribedTopic !== topic) {
+    mqttClient.unsubscribe(state.subscribedTopic);
+  }
+  state.subscribedTopic = topic;
+  mqttClient.subscribe(topic, { qos: 0 });
+}
+
+async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
+  const city = state.cities.find((c) => c.id === cityId) || state.cities[0];
+  if (!city) return;
+
+  const seq = ++state.cityLoadSeq;
+  state.currentCity = city;
+  saveCityId(city.id);
+
+  // Update UI chrome immediately
+  document.title = `Jouko – ${city.name}`;
+  els.headerCity.textContent = city.name;
+  els.routeSearchInput.placeholder = city.routePlaceholder || "Hae linjaa tai määränpäätä...";
+  els.stopSearchInput.placeholder = city.stopPlaceholder || "Kirjoita pysäkin nimi...";
+
+  // Clear previous city state
+  stopFollowingBus();
+  closeInfoCard();
+  state.selectedRouteId = null;
+  state.selectedRouteDetails = null;
+  state.selectedDirection = "all";
+  clearAllBusMarkers();
+  scheduleEngine.setCity(city.id);
+
+  if (state.mapLoaded) {
+    map.getSource("route-lines")?.setData(emptyFeatureCollection());
+    map.getSource("route-stops")?.setData(emptyFeatureCollection());
+    map.getSource("all-stops")?.setData(emptyFeatureCollection());
+  }
+  els.directionBar.classList.add("hidden");
+  els.headerTitle.textContent = "Kaikki linjat";
+  updateLiveBadge();
+
+  if (animateMove) {
+    history.replaceState(null, "", "#");
+    map.flyTo({ center: city.center, zoom: city.zoom, duration: 650 });
+  } else {
+    map.jumpTo({ center: city.center, zoom: city.zoom });
+  }
+
+  // Switch live MQTT feed immediately
+  subscribeCityMqtt(city.mqttTopic);
+
+  try {
+    const [routesRes, stopsRes] = await Promise.all([
+      fetch(`./data/${encodeURIComponent(city.id)}/routes.json`),
+      fetch(`./data/${encodeURIComponent(city.id)}/stops.json`),
+    ]);
+    if (seq !== state.cityLoadSeq) return; // superseded by newer switch
+
+    if (routesRes.ok) {
+      const rData = await routesRes.json();
+      state.routes = rData.routes || [];
+      state.routesById = new Map(state.routes.map((r) => [r.id, r]));
+    }
+    if (stopsRes.ok) {
+      const sData = await stopsRes.json();
+      state.stops = sData.stops || [];
+      state.stopsById = new Map(state.stops.map((s) => [s.id, s]));
+      updateAllStopsSource();
+    }
+
+    // Re-enrich any vehicles that already arrived while routes/stops were fetching
+    for (const v of state.vehicles.values()) {
+      const rMeta = state.routesById.get(v.routeId);
+      if (rMeta) {
+        v.routeShortName = rMeta.shortName;
+        v.routeLongName = rMeta.longName;
+      }
+      if (v.stopId) {
+        const sMeta = state.stopsById.get(v.stopId);
+        if (sMeta) v.nextStopName = sMeta.name;
+      }
+    }
+    renderVehicles();
+
+    // Warm up small calendars dictionary in background
+    scheduleEngine.ensureCalendarsLoaded(city.id);
+
+    if (initialRouteHash && state.routesById.has(initialRouteHash)) {
+      selectRoute(initialRouteHash, true);
+    } else if (animateMove) {
+      showToast(`Kaupunki: ${city.name}`);
+    }
+  } catch {
+    if (seq === state.cityLoadSeq) {
+      showToast(`Reittitietojen lataus epäonnistui (${city.name})`);
+    }
+  }
 }
 
 // Stop Departures Card
@@ -740,23 +930,23 @@ async function openStopCard(stopId) {
 }
 
 async function renderStopDepartures(stopId) {
-  const ok = await scheduleEngine.ensureLoaded("./data/schedules.json");
-  if (state.selectedStopId !== stopId) return;
-
-  if (!ok) {
-    els.infoCardBody.innerHTML = `<div class="dep-empty">Aikataulujen lataus epäonnistui.</div>`;
-    return;
-  }
-
-  const data = scheduleEngine.getStopDepartures(
+  const cityId = state.currentCity.id;
+  const data = await scheduleEngine.getStopDepartures(
+    cityId,
     stopId,
     state.vehicles,
     state.routesById,
     state.stopsById,
     5
   );
+  if (state.selectedStopId !== stopId || state.currentCity.id !== cityId) return;
 
-  if (!data || !data.byRoute || data.byRoute.length === 0) {
+  if (!data) {
+    els.infoCardBody.innerHTML = `<div class="dep-empty">Aikataulujen lataus epäonnistui.</div>`;
+    return;
+  }
+
+  if (!data.byRoute || data.byRoute.length === 0) {
     els.infoCardBody.innerHTML = `<div class="dep-empty">Ei tulevia lähtöjä lähitunteina tältä pysäkiltä.</div>`;
     return;
   }
@@ -811,6 +1001,17 @@ function openBusCard(vehicleId) {
 
   const v = state.vehicles.get(vehicleId);
   if (!v) return;
+  // Lazily load route trips in background so live schedule delay becomes available too
+  if (v.routeId && !scheduleEngine.tripTimings.has(v.tripId)) {
+    fetchRouteDetails(state.currentCity.id, v.routeId)
+      .then(() => {
+        if (state.selectedVehicleId === vehicleId) {
+          const cur = state.vehicles.get(vehicleId);
+          if (cur) renderBusCardContent(cur);
+        }
+      })
+      .catch(() => {});
+  }
   renderBusCardContent(v);
   els.infoCard.classList.remove("hidden");
 }
@@ -824,10 +1025,8 @@ function renderBusCardContent(v) {
   const ageSec = Math.max(0, Math.round((Date.now() - v.receivedAt) / 1000));
 
   let delayMinutes = v.delayMinutes;
-  if (scheduleEngine.loaded) {
-    const dSec = scheduleEngine.estimateTripDelaySeconds(v, state.stopsById);
-    delayMinutes = dSec !== null ? Math.round(dSec / 60) : null;
-  }
+  const dSec = scheduleEngine.estimateTripDelaySeconds(v, state.stopsById);
+  if (dSec !== null) delayMinutes = Math.round(dSec / 60);
 
   let scheduleText = "Reaaliaikainen";
   let scheduleClass = "ok";
@@ -940,7 +1139,7 @@ function renderRouteList(query) {
       <div class="route-bus-icon">${BUS_SVG}</div>
       <div class="route-item-text">
         <div class="route-item-num">Kaikki linjat</div>
-        <div class="route-item-name">Näytä kaikki Lappeenrannan seudun bussit</div>
+        <div class="route-item-name">Näytä kaikki (${escapeHtml(state.currentCity.name)})</div>
       </div>
       <span class="route-active-pill${totalLive === 0 ? " none" : ""}">${totalLive} ajossa</span>
     </button>`;
@@ -961,7 +1160,7 @@ function renderRouteList(query) {
       <div class="route-bus-icon">${BUS_SVG}</div>
       <div class="route-item-text">
         <div class="route-item-num">${escapeHtml(r.shortName)}</div>
-        <div class="route-item-name">${escapeHtml(r.longName || "Lappeenrannan joukkoliikenne")}</div>
+        <div class="route-item-name">${escapeHtml(r.longName || state.currentCity.brandSubtitle)}</div>
       </div>
       <span class="route-active-pill${cnt === 0 ? " none" : ""}">${cnt > 0 ? `${cnt} ajossa` : "—"}</span>
     </button>`;
@@ -1011,8 +1210,8 @@ function renderStopList(query) {
         return an.localeCompare(bn, "fi");
       });
   } else {
-    const centerLon = LAPPEENRANTA_CENTER[0];
-    const centerLat = LAPPEENRANTA_CENTER[1];
+    const centerLon = state.currentCity.center[0];
+    const centerLat = state.currentCity.center[1];
     matches = [...state.stops].sort((a, b) => {
       const da = Math.hypot(a.lat - centerLat, a.lon - centerLon);
       const db = Math.hypot(b.lat - centerLat, b.lon - centerLon);
@@ -1084,33 +1283,37 @@ function locateUser() {
   );
 }
 
-// Direct Browser WebSocket MQTT Connection to Digitransit
+// Direct Browser WebSocket MQTT Connection (switches topic dynamically per city!)
 function connectDirectMqtt() {
   const clientId = "jouko-pwa-" + Math.random().toString(16).slice(2, 10);
-  const client = window.mqtt.connect(MQTT_WSS_URL, {
+  mqttClient = window.mqtt.connect(MQTT_WSS_URL, {
     clientId,
     clean: true,
     reconnectPeriod: 4000,
     connectTimeout: 15000,
   });
 
-  client.on("connect", () => {
+  mqttClient.on("connect", () => {
     state.mqttConnected = true;
     updateLiveBadge();
-    client.subscribe(MQTT_TOPIC, { qos: 0 });
+    subscribeCityMqtt(state.currentCity.mqttTopic);
   });
 
-  client.on("close", () => {
+  mqttClient.on("close", () => {
     state.mqttConnected = false;
     updateLiveBadge();
   });
 
-  client.on("offline", () => {
+  mqttClient.on("offline", () => {
     state.mqttConnected = false;
     updateLiveBadge();
   });
 
-  client.on("message", (topic, payload) => {
+  mqttClient.on("message", (topic, payload) => {
+    // Ignore stale messages from previous city right after switching
+    const expectedPrefix = state.currentCity.mqttTopic.replace(/#$/, "");
+    if (!topic.startsWith(expectedPrefix)) return;
+
     try {
       const feed = window.GtfsRtDecoder.decodeFeedMessage(payload);
       const parts = topic.split("/");
@@ -1194,14 +1397,21 @@ function connectDirectMqtt() {
 }
 
 // Event Listeners
+els.menuBtn.addEventListener("click", openMenu);
+els.closeMenuBtn.addEventListener("click", closeMenu);
+els.menuOverlay.addEventListener("click", (e) => {
+  if (e.target === els.menuOverlay) closeMenu();
+});
+
 els.brandBtn.addEventListener("click", () => {
   stopFollowingBus();
   if (state.selectedRouteId) {
     selectRoute(null);
   } else {
-    map.flyTo({ center: LAPPEENRANTA_CENTER, zoom: DEFAULT_ZOOM, duration: 550 });
+    map.flyTo({ center: state.currentCity.center, zoom: state.currentCity.zoom, duration: 550 });
   }
 });
+
 els.selectRouteBtn.addEventListener("click", openRouteModal);
 els.closeRouteModalBtn.addEventListener("click", closeRouteModal);
 els.routeSearchInput.addEventListener("input", (e) => renderRouteList(e.target.value));
@@ -1226,6 +1436,7 @@ els.toggleStopsBtn.addEventListener("click", () => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    closeMenu();
     closeRouteModal();
     closeStopModal();
     closeInfoCard();
@@ -1237,31 +1448,22 @@ async function init() {
   connectDirectMqtt();
 
   try {
-    const [routesRes, stopsRes] = await Promise.all([
-      fetch("./data/routes.json"),
-      fetch("./data/stops.json"),
-    ]);
-    if (routesRes.ok) {
-      const rData = await routesRes.json();
-      state.routes = rData.routes || [];
-      state.routesById = new Map(state.routes.map((r) => [r.id, r]));
-    }
-    if (stopsRes.ok) {
-      const sData = await stopsRes.json();
-      state.stops = sData.stops || [];
-      state.stopsById = new Map(state.stops.map((s) => [s.id, s]));
-      updateAllStopsSource();
-    }
-
-    scheduleEngine.ensureLoaded("./data/schedules.json");
-
-    const m = /^#linja=(.+)$/.exec(window.location.hash);
-    if (m) {
-      selectRoute(decodeURIComponent(m[1]), true);
+    const res = await fetch("./data/cities.json");
+    if (res.ok) {
+      const meta = await res.json();
+      if (meta.cities && meta.cities.length > 0) {
+        state.cities = meta.cities;
+      }
     }
   } catch {
-    showToast("Reittitietojen lataus epäonnistui");
+    // Fall back to DEFAULT_CITIES
   }
+
+  const m = /^#linja=(.+)$/.exec(window.location.hash);
+  const initialRoute = m ? decodeURIComponent(m[1]) : null;
+  const savedCityId = getSavedCityId();
+
+  await switchCity(savedCityId, false, initialRoute);
 
   if ("serviceWorker" in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller);

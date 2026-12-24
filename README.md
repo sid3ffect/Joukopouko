@@ -1,11 +1,12 @@
-# Jouko – Lappeenrannan reaaliaikainen bussiseuranta (PWA)
+# Jouko – Reaaliaikainen bussiseuranta (Lappeenranta & Lahti PWA)
 
-Kevyt, 100 % staattinen PWA-verkkosovellus Lappeenrannan seudun bussien reaaliaikaiseen GPS-seurantaan. Toimii suoraan **GitHub Pagesissa** (ja Cloudflare Pagesissa) ilman omaa taustapalvelinta tai API-avaimia.
+Kevyt, 100 % staattinen PWA-verkkosovellus **Lappeenrannan (Jouko)** ja **Lahden (LSL)** bussien reaaliaikaiseen GPS-seurantaan. Toimii suoraan **GitHub Pagesissa** (ja Cloudflare Pagesissa) ilman omaa taustapalvelinta tai API-avaimia.
 
 ## Miten se toimii?
 
-- **Live-GPS:** Selain yhdistää suoraan Digitransitin avoimeen MQTT-palvelimeen (`wss://mqtt.digitransit.fi`, topic `/gtfsrt/vp/Lappeenranta/#`) ja purkaa GTFS-RT Protobuf -sijaintiviestit suoraan selaimessa.
-- **Linjat, pysäkit ja aikataulut:** Build-vaihe (`npm run build`) lataa Lappeenrannan avoimen GTFS-paketin (`https://tvv.fra1.digitaloceanspaces.com/225.zip`) ja generoi staattiset JSON-tiedostot `dist/data/`-kansioon.
+- **Kaupungin valinta:** Vasemman yläkulman `☰`-valikosta voi vaihtaa Lappeenrannan ja Lahden välillä. Valinta tallentuu automaattisesti laitteen `localStorage`-muistiin.
+- **Live-GPS:** Selain yhdistää suoraan Digitransitin avoimeen MQTT-palvelimeen (`wss://mqtt.digitransit.fi`, `/gtfsrt/vp/Lappeenranta/#` ja `/gtfsrt/vp/Lahti/#`) ja purkaa GTFS-RT Protobuf -sijaintiviestit suoraan selaimessa.
+- **Linjat, pysäkit ja aikataulut:** Build-vaihe (`npm run build`) lataa Lappeenrannan (`225.zip`) ja Lahden (`223.zip`) avoimet GTFS-paketit ja generoi nopeat staattiset JSON-tiedostot `dist/data/`-kansioon.
 
 ## Paikallinen käyttö
 

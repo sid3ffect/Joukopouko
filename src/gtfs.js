@@ -3,7 +3,6 @@ const path = require("path");
 const AdmZip = require("adm-zip");
 
 const CACHE_DIR = path.join(__dirname, "..", ".cache");
-const CACHE_FILE = path.join(CACHE_DIR, "225.zip");
 const MAX_CACHE_AGE_MS = 12 * 60 * 60 * 1000; // 12 hours
 const TIMEZONE = "Europe/Helsinki";
 
@@ -37,23 +36,30 @@ function parseCsvLine(line) {
   return result;
 }
 
-function parseCsv(text) {
-  const cleaned = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
-  const lines = cleaned.split(/\r?\n/);
-  if (lines.length < 2) return [];
-  const headers = parseCsvLine(lines[0]);
-  const rows = [];
-  for (let i = 1; i < lines.length; i++) {
-    const line = lines[i];
-    if (!line) continue;
-    const cols = parseCsvLine(line);
-    const obj = {};
-    for (let j = 0; j < headers.length; j++) {
-      obj[headers[j]] = cols[j] !== undefined ? cols[j] : "";
-    }
-    rows.push(obj);
+// Memory-efficient line-by-line CSV scanner (handles 180+ MB stop_times.txt cleanly!)
+function forEachCsvRow(text, onRow) {
+  if (!text) return;
+  let pos = text.charCodeAt(0) === 0xfeff ? 1 : 0;
+  const len = text.length;
+  let nl = text.indexOf("\n", pos);
+  if (nl === -1) return;
+  const headerLine = text.slice(pos, nl).replace(/\r$/, "");
+  const headers = parseCsvLine(headerLine);
+  const headerIdx = {};
+  for (let i = 0; i < headers.length; i++) headerIdx[headers[i]] = i;
+
+  pos = nl + 1;
+  while (pos < len) {
+    nl = text.indexOf("\n", pos);
+    const end = nl === -1 ? len : nl;
+    const rawLine =
+      end > pos && text.charCodeAt(end - 1) === 13
+        ? text.slice(pos, end - 1)
+        : text.slice(pos, end);
+    pos = nl === -1 ? len : nl + 1;
+    if (!rawLine) continue;
+    onRow(parseCsvLine(rawLine), headerIdx);
   }
-  return rows;
 }
 
 function parseGtfsTimeToSeconds(str) {
@@ -67,44 +73,15 @@ function parseGtfsTimeToSeconds(str) {
   return h * 3600 + m * 60 + s;
 }
 
-function formatSecondsHHMM(sec) {
-  const normalized = ((sec % 86400) + 86400) % 86400;
-  const h = Math.floor(normalized / 3600);
-  const m = Math.floor((normalized % 3600) / 60);
-  return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
-}
-
-function getHelsinkiDateInfo(date = new Date()) {
+function formatYyyymmddHelsinki(date) {
   const fmt = new Intl.DateTimeFormat("en-GB", {
     timeZone: TIMEZONE,
     year: "numeric",
     month: "2-digit",
     day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    weekday: "short",
-    hour12: false,
   });
   const parts = Object.fromEntries(fmt.formatToParts(date).map((p) => [p.type, p.value]));
-  const hour = parts.hour === "24" ? 0 : parseInt(parts.hour, 10);
-  const minute = parseInt(parts.minute, 10);
-  const second = parseInt(parts.second, 10);
-  const yyyymmdd = `${parts.year}${parts.month}${parts.day}`;
-  const weekdayMap = {
-    Mon: "monday",
-    Tue: "tuesday",
-    Wed: "wednesday",
-    Thu: "thursday",
-    Fri: "friday",
-    Sat: "saturday",
-    Sun: "sunday",
-  };
-  return {
-    yyyymmdd,
-    weekday: weekdayMap[parts.weekday],
-    secondsSinceMidnight: hour * 3600 + minute * 60 + second,
-  };
+  return `${parts.year}${parts.month}${parts.day}`;
 }
 
 function naturalRouteSort(a, b) {
@@ -121,61 +98,50 @@ function naturalRouteSort(a, b) {
   return (a.shortName || a.id).localeCompare(b.shortName || b.id, "fi");
 }
 
-function haversineMeters(lat1, lon1, lat2, lon2) {
-  const R = 6371000;
-  const toRad = (d) => (d * Math.PI) / 180;
-  const dLat = toRad(lat2 - lat1);
-  const dLon = toRad(lon2 - lon1);
-  const a =
-    Math.sin(dLat / 2) ** 2 +
-    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
-  return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
-}
-
 class GtfsStore {
-  constructor(gtfsUrl) {
+  constructor(gtfsUrl, cacheFileName = "225.zip") {
     this.gtfsUrl = gtfsUrl || "https://tvv.fra1.digitaloceanspaces.com/225.zip";
+    this.cacheFile = path.join(CACHE_DIR, cacheFileName);
     this.loadedAt = null;
     this.routes = new Map();
     this.routesList = [];
     this.stops = new Map();
     this.stopsList = [];
     this.trips = new Map();
-    this.tripStopTimes = new Map(); // trip_id -> [{ stopId, seq, arrSec, depSec }]
-    this.stopDeparturesIndex = new Map(); // stop_id -> [{ tripId, routeId, directionId, headsign, serviceId, seq, depSec, arrSec }]
-    this.shapes = new Map(); // shape_id -> [[lat, lon], ...]
+    this.tripStopTimes = new Map();
+    this.shapes = new Map();
     this.calendars = new Map();
-    this.calendarDates = new Map(); // service_id -> Map(yyyymmdd -> exception_type)
-    this.routeDetails = new Map(); // route_id -> { directions: [...] }
+    this.calendarDates = new Map();
+    this.routeDetails = new Map();
   }
 
   async ensureZipFile(forceRefresh = false) {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
     let useCache = false;
-    if (!forceRefresh && fs.existsSync(CACHE_FILE)) {
-      const stat = fs.statSync(CACHE_FILE);
+    if (!forceRefresh && fs.existsSync(this.cacheFile)) {
+      const stat = fs.statSync(this.cacheFile);
       if (Date.now() - stat.mtimeMs < MAX_CACHE_AGE_MS && stat.size > 10000) {
         useCache = true;
       }
     }
     if (!useCache) {
       console.log(`[GTFS] Downloading ${this.gtfsUrl} ...`);
-      const res = await fetch(this.gtfsUrl, { signal: AbortSignal.timeout(30000) });
+      const res = await fetch(this.gtfsUrl, { signal: AbortSignal.timeout(60000) });
       if (!res.ok) {
-        if (fs.existsSync(CACHE_FILE)) {
+        if (fs.existsSync(this.cacheFile)) {
           console.warn(`[GTFS] Download failed (${res.status}), falling back to cached zip.`);
-          return CACHE_FILE;
+          return this.cacheFile;
         }
         throw new Error(`GTFS download failed: ${res.status}`);
       }
       const buf = Buffer.from(await res.arrayBuffer());
-      fs.writeFileSync(CACHE_FILE, buf);
-      console.log(`[GTFS] Saved ${(buf.length / 1024).toFixed(0)} KB to cache.`);
+      fs.writeFileSync(this.cacheFile, buf);
+      console.log(`[GTFS] Saved ${(buf.length / 1024).toFixed(0)} KB to ${path.basename(this.cacheFile)}.`);
     }
-    return CACHE_FILE;
+    return this.cacheFile;
   }
 
-  async load(forceRefresh = false) {
+  async load(forceRefresh = false, windowDays = 45) {
     const start = Date.now();
     const zipPath = await this.ensureZipFile(forceRefresh);
     const zip = new AdmZip(zipPath);
@@ -184,138 +150,205 @@ class GtfsStore {
       return entry ? entry.getData().toString("utf8") : "";
     };
 
-    // 1. Routes
-    const routes = new Map();
-    for (const r of parseCsv(readTxt("routes.txt"))) {
-      routes.set(r.route_id, {
-        id: r.route_id,
-        shortName: r.route_short_name || r.route_id,
-        longName: r.route_long_name || "",
-        color: r.route_color ? `#${r.route_color}` : "#E6007E",
-      });
-    }
+    // Date window: keep services active from yesterday through today + windowDays
+    const now = Date.now();
+    const minDate = formatYyyymmddHelsinki(new Date(now - 86400 * 1000));
+    const maxDate = formatYyyymmddHelsinki(new Date(now + windowDays * 86400 * 1000));
 
-    // 2. Stops
-    const stops = new Map();
-    for (const s of parseCsv(readTxt("stops.txt"))) {
-      const lat = parseFloat(s.stop_lat);
-      const lon = parseFloat(s.stop_lon);
-      if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
-      stops.set(s.stop_id, {
-        id: s.stop_id,
-        code: s.stop_code || "",
-        name: s.stop_name || s.stop_id,
-        lat,
-        lon,
-        zone: s.zone_id || "",
-      });
-    }
-
-    // 3. Calendars & exceptions
+    // 1. Calendars & exceptions (filter to relevant service window so giant seasonal zips stay lean!)
     const calendars = new Map();
-    for (const c of parseCsv(readTxt("calendar.txt"))) {
-      calendars.set(c.service_id, {
-        monday: c.monday === "1",
-        tuesday: c.tuesday === "1",
-        wednesday: c.wednesday === "1",
-        thursday: c.thursday === "1",
-        friday: c.friday === "1",
-        saturday: c.saturday === "1",
-        sunday: c.sunday === "1",
-        startDate: c.start_date,
-        endDate: c.end_date,
-      });
-    }
+    const relevantServices = new Set();
+
+    forEachCsvRow(readTxt("calendar.txt"), (cols, h) => {
+      const sid = cols[h.service_id];
+      const startDate = cols[h.start_date];
+      const endDate = cols[h.end_date];
+      if (!sid) return;
+      if (endDate >= minDate && startDate <= maxDate) {
+        relevantServices.add(sid);
+        calendars.set(sid, {
+          monday: cols[h.monday] === "1",
+          tuesday: cols[h.tuesday] === "1",
+          wednesday: cols[h.wednesday] === "1",
+          thursday: cols[h.thursday] === "1",
+          friday: cols[h.friday] === "1",
+          saturday: cols[h.saturday] === "1",
+          sunday: cols[h.sunday] === "1",
+          startDate,
+          endDate,
+        });
+      }
+    });
 
     const calendarDates = new Map();
-    for (const cd of parseCsv(readTxt("calendar_dates.txt"))) {
-      if (!calendarDates.has(cd.service_id)) calendarDates.set(cd.service_id, new Map());
-      calendarDates.get(cd.service_id).set(cd.date, parseInt(cd.exception_type, 10));
-    }
+    forEachCsvRow(readTxt("calendar_dates.txt"), (cols, h) => {
+      const sid = cols[h.service_id];
+      const date = cols[h.date];
+      const ex = parseInt(cols[h.exception_type], 10);
+      if (!sid || !date) return;
+      if (ex === 1 && date >= minDate && date <= maxDate) {
+        relevantServices.add(sid);
+      }
+      if (date >= minDate && date <= maxDate) {
+        if (!calendarDates.has(sid)) calendarDates.set(sid, new Map());
+        calendarDates.get(sid).set(date, ex);
+      }
+    });
 
-    // 4. Shapes
+    // Fallback: if no calendars matched (e.g. off-season), keep all
+    const filterByWindow = relevantServices.size > 0;
+
+    // 2. Routes
+    const routes = new Map();
+    forEachCsvRow(readTxt("routes.txt"), (cols, h) => {
+      const id = cols[h.route_id];
+      if (!id) return;
+      routes.set(id, {
+        id,
+        shortName: cols[h.route_short_name] || id,
+        longName: cols[h.route_long_name] || "",
+        color: cols[h.route_color] ? `#${cols[h.route_color]}` : "#E6007E",
+      });
+    });
+
+    // 3. Stops
+    const stops = new Map();
+    forEachCsvRow(readTxt("stops.txt"), (cols, h) => {
+      const id = cols[h.stop_id];
+      const lat = parseFloat(cols[h.stop_lat]);
+      const lon = parseFloat(cols[h.stop_lon]);
+      if (!id || Number.isNaN(lat) || Number.isNaN(lon)) return;
+      stops.set(id, {
+        id,
+        code: cols[h.stop_code] || "",
+        name: cols[h.stop_name] || id,
+        lat,
+        lon,
+      });
+    });
+
+    // 4. Trips (only relevant services + track shapes we actually need)
+    const trips = new Map();
+    const neededShapes = new Set();
+    forEachCsvRow(readTxt("trips.txt"), (cols, h) => {
+      const tripId = cols[h.trip_id];
+      const serviceId = cols[h.service_id];
+      const routeId = cols[h.route_id];
+      if (!tripId || !routeId) return;
+      if (filterByWindow && !relevantServices.has(serviceId)) return;
+      const shapeId = cols[h.shape_id] || "";
+      if (shapeId) neededShapes.add(shapeId);
+      trips.set(tripId, {
+        id: tripId,
+        routeId,
+        serviceId,
+        headsign: cols[h.trip_headsign] || "",
+        directionId: cols[h.direction_id] !== "" ? parseInt(cols[h.direction_id], 10) : 0,
+        shapeId,
+      });
+    });
+
+    // 5. Shapes (only shapes referenced by kept trips)
     const rawShapes = new Map();
-    for (const sh of parseCsv(readTxt("shapes.txt"))) {
-      const lat = parseFloat(sh.shape_pt_lat);
-      const lon = parseFloat(sh.shape_pt_lon);
-      const seq = parseInt(sh.shape_pt_sequence, 10);
-      if (Number.isNaN(lat) || Number.isNaN(lon)) continue;
-      if (!rawShapes.has(sh.shape_id)) rawShapes.set(sh.shape_id, []);
-      rawShapes.get(sh.shape_id).push([seq, lat, lon]);
-    }
+    forEachCsvRow(readTxt("shapes.txt"), (cols, h) => {
+      const shapeId = cols[h.shape_id];
+      if (!shapeId || !neededShapes.has(shapeId)) return;
+      const lat = parseFloat(cols[h.shape_pt_lat]);
+      const lon = parseFloat(cols[h.shape_pt_lon]);
+      const seq = parseInt(cols[h.shape_pt_sequence], 10);
+      if (Number.isNaN(lat) || Number.isNaN(lon)) return;
+      let pts = rawShapes.get(shapeId);
+      if (!pts) {
+        pts = [];
+        rawShapes.set(shapeId, pts);
+      }
+      pts.push([seq, lat, lon]);
+    });
+
     const shapes = new Map();
     for (const [shapeId, pts] of rawShapes.entries()) {
       pts.sort((a, b) => a[0] - b[0]);
-      // Round coordinates slightly for compact JSON payload
       shapes.set(
         shapeId,
         pts.map((p) => [Math.round(p[1] * 1e5) / 1e5, Math.round(p[2] * 1e5) / 1e5])
       );
     }
 
-    // 5. Trips
-    const trips = new Map();
-    for (const t of parseCsv(readTxt("trips.txt"))) {
-      trips.set(t.trip_id, {
-        id: t.trip_id,
-        routeId: t.route_id,
-        serviceId: t.service_id,
-        headsign: t.trip_headsign || "",
-        directionId: t.direction_id !== "" ? parseInt(t.direction_id, 10) : 0,
-        shapeId: t.shape_id || "",
-      });
-    }
-
-    // 6. Stop times
+    // 6. Stop times — stream line-by-line & skip trips not in `trips` BEFORE full parsing!
     const tripStopTimes = new Map();
-    const stopDeparturesIndex = new Map();
-    const stopRouteSet = new Map(); // stopId -> Set(routeId)
+    const stopRouteSet = new Map();
+    const stEntry = zip.getEntry("stop_times.txt");
+    if (stEntry) {
+      const stText = stEntry.getData().toString("utf8");
+      let pos = stText.charCodeAt(0) === 0xfeff ? 1 : 0;
+      const len = stText.length;
+      let nl = stText.indexOf("\n", pos);
+      const headerCols = parseCsvLine(stText.slice(pos, nl).replace(/\r$/, ""));
+      const idxTrip = headerCols.indexOf("trip_id");
+      const idxDep = headerCols.indexOf("departure_time");
+      const idxArr = headerCols.indexOf("arrival_time");
+      const idxStop = headerCols.indexOf("stop_id");
+      const idxSeq = headerCols.indexOf("stop_sequence");
 
-    for (const st of parseCsv(readTxt("stop_times.txt"))) {
-      const trip = trips.get(st.trip_id);
-      if (!trip) continue;
-      const arrSec = parseGtfsTimeToSeconds(st.arrival_time);
-      const depSec = parseGtfsTimeToSeconds(st.departure_time);
-      const seq = parseInt(st.stop_sequence, 10);
-      if (depSec === null) continue;
+      pos = nl + 1;
+      while (pos < len) {
+        nl = stText.indexOf("\n", pos);
+        const end = nl === -1 ? len : nl;
+        const lineEnd = end > pos && stText.charCodeAt(end - 1) === 13 ? end - 1 : end;
+        const line = stText.slice(pos, lineEnd);
+        pos = nl === -1 ? len : nl + 1;
+        if (!line) continue;
 
-      if (!tripStopTimes.has(st.trip_id)) tripStopTimes.set(st.trip_id, []);
-      tripStopTimes.get(st.trip_id).push({
-        stopId: st.stop_id,
-        seq,
-        arrSec: arrSec !== null ? arrSec : depSec,
-        depSec,
-      });
+        // Fast pre-check on first column if trip_id is column 0
+        if (idxTrip === 0) {
+          let firstEnd = line.indexOf(",");
+          if (firstEnd === -1) continue;
+          let rawTrip = line.slice(0, firstEnd);
+          if (rawTrip.charCodeAt(0) === 34) rawTrip = rawTrip.slice(1, -1);
+          if (!trips.has(rawTrip)) continue;
+        }
 
-      if (!stopDeparturesIndex.has(st.stop_id)) stopDeparturesIndex.set(st.stop_id, []);
-      stopDeparturesIndex.get(st.stop_id).push({
-        tripId: st.trip_id,
-        routeId: trip.routeId,
-        directionId: trip.directionId,
-        headsign: st.stop_headsign || trip.headsign,
-        serviceId: trip.serviceId,
-        seq,
-        arrSec: arrSec !== null ? arrSec : depSec,
-        depSec,
-      });
+        const cols = parseCsvLine(line);
+        const tripId = cols[idxTrip];
+        const trip = trips.get(tripId);
+        if (!trip) continue;
 
-      if (!stopRouteSet.has(st.stop_id)) stopRouteSet.set(st.stop_id, new Set());
-      stopRouteSet.get(st.stop_id).add(trip.routeId);
+        const depSec = parseGtfsTimeToSeconds(cols[idxDep] || cols[idxArr]);
+        const stopId = cols[idxStop];
+        const seq = parseInt(cols[idxSeq], 10);
+        if (depSec === null || !stopId) continue;
+
+        let list = tripStopTimes.get(tripId);
+        if (!list) {
+          list = [];
+          tripStopTimes.set(tripId, list);
+        }
+        list.push({ stopId, seq, depSec });
+
+        let rSet = stopRouteSet.get(stopId);
+        if (!rSet) {
+          rSet = new Set();
+          stopRouteSet.set(stopId, rSet);
+        }
+        rSet.add(trip.routeId);
+      }
     }
 
     for (const list of tripStopTimes.values()) {
       list.sort((a, b) => a.seq - b.seq);
     }
 
-    // 7. Pre-compute canonical direction info (shape + ordered stops + headsign) per route
-    // Pick the most frequent shape pattern for each (routeId, directionId) pair so rare variants don't dominate
-    const routeDirPatterns = new Map(); // `${routeId}:${dir}` -> Map(shapeKey -> { count, trip, stopCount })
+    // 7. Canonical direction shapes & stops per route (most frequent pattern wins)
+    const routeDirPatterns = new Map();
     for (const trip of trips.values()) {
       const key = `${trip.routeId}:${trip.directionId}`;
       const stList = tripStopTimes.get(trip.id);
       if (!stList || stList.length < 2) continue;
-      if (!routeDirPatterns.has(key)) routeDirPatterns.set(key, new Map());
-      const patMap = routeDirPatterns.get(key);
+      let patMap = routeDirPatterns.get(key);
+      if (!patMap) {
+        patMap = new Map();
+        routeDirPatterns.set(key, patMap);
+      }
       const patKey = trip.shapeId || `${stList[0].stopId}->${stList[stList.length - 1].stopId}`;
       let pat = patMap.get(patKey);
       if (!pat) {
@@ -348,6 +381,7 @@ class GtfsStore {
     }
 
     const routeDetails = new Map();
+    const activeRoutes = [];
     for (const route of routes.values()) {
       const directions = [];
       for (const dir of [0, 1]) {
@@ -370,7 +404,13 @@ class GtfsStore {
           const s = stops.get(item.stopId);
           if (s && !seenStops.has(s.id)) {
             seenStops.add(s.id);
-            dirStops.push({ id: s.id, name: s.name, lat: s.lat, lon: s.lon, seq: item.seq });
+            dirStops.push({
+              id: s.id,
+              name: s.name,
+              lat: Math.round(s.lat * 1e5) / 1e5,
+              lon: Math.round(s.lon * 1e5) / 1e5,
+              seq: item.seq,
+            });
           }
         }
         let shape = entry.trip.shapeId ? shapes.get(entry.trip.shapeId) : null;
@@ -389,17 +429,16 @@ class GtfsStore {
           stops: dirStops,
         });
       }
-      routeDetails.set(route.id, {
-        ...route,
-        directions,
-      });
+      if (directions.length > 0) {
+        routeDetails.set(route.id, { ...route, directions });
+        activeRoutes.push(route);
+      }
     }
 
-    // Attach served route short names to stops
     const stopsList = [];
     for (const s of stops.values()) {
       const rIds = stopRouteSet.get(s.id);
-      if (!rIds || rIds.size === 0) continue; // skip unused stops
+      if (!rIds || rIds.size === 0) continue;
       const routeShortNames = [...rIds]
         .map((id) => routes.get(id)?.shortName || id)
         .sort((a, b) => naturalRouteSort({ shortName: a }, { shortName: b }));
@@ -409,12 +448,11 @@ class GtfsStore {
     }
 
     this.routes = routes;
-    this.routesList = [...routes.values()].sort(naturalRouteSort);
+    this.routesList = activeRoutes.sort(naturalRouteSort);
     this.stops = stops;
     this.stopsList = stopsList;
     this.trips = trips;
     this.tripStopTimes = tripStopTimes;
-    this.stopDeparturesIndex = stopDeparturesIndex;
     this.shapes = shapes;
     this.calendars = calendars;
     this.calendarDates = calendarDates;
@@ -422,192 +460,8 @@ class GtfsStore {
     this.loadedAt = new Date().toISOString();
 
     console.log(
-      `[GTFS] Loaded ${this.routesList.length} routes, ${this.stopsList.length} active stops, ${this.trips.size} trips in ${Date.now() - start}ms`
+      `[GTFS] ${path.basename(this.cacheFile)}: ${this.routesList.length} routes, ${this.stopsList.length} active stops, ${this.trips.size} trips in ${Date.now() - start}ms`
     );
-  }
-
-  getActiveServiceIds(dateInfo) {
-    const active = new Set();
-    const { yyyymmdd, weekday } = dateInfo;
-
-    for (const [serviceId, cal] of this.calendars.entries()) {
-      if (yyyymmdd >= cal.startDate && yyyymmdd <= cal.endDate && cal[weekday]) {
-        active.add(serviceId);
-      }
-    }
-    for (const [serviceId, exMap] of this.calendarDates.entries()) {
-      const ex = exMap.get(yyyymmdd);
-      if (ex === 1) active.add(serviceId);
-      else if (ex === 2) active.delete(serviceId);
-    }
-    return active;
-  }
-
-  estimateTripDelaySeconds(vehicle) {
-    if (!vehicle || !vehicle.tripId) return null;
-    const stopTimes = this.tripStopTimes.get(vehicle.tripId);
-    if (!stopTimes || stopTimes.length === 0) return null;
-
-    // Match current stop in trip
-    let idx = -1;
-    if (vehicle.currentStopSequence != null) {
-      idx = stopTimes.findIndex((st) => st.seq === vehicle.currentStopSequence);
-    }
-    if (idx === -1 && vehicle.stopId) {
-      idx = stopTimes.findIndex((st) => st.stopId === vehicle.stopId);
-    }
-    if (idx === -1) return null;
-
-    const nowInfo = getHelsinkiDateInfo(
-      vehicle.timestamp ? new Date(vehicle.timestamp * 1000) : new Date()
-    );
-    let nowSec = nowInfo.secondsSinceMidnight;
-    const curStopTime = stopTimes[idx];
-    // Handle after-midnight GTFS trips (> 24:00:00)
-    if (curStopTime.arrSec >= 86400 && nowSec < 18000) {
-      nowSec += 86400;
-    }
-
-    let expectedSec = curStopTime.arrSec;
-    if (vehicle.currentStatus === "IN_TRANSIT_TO" && idx > 0) {
-      const prevSt = stopTimes[idx - 1];
-      const prevStop = this.stops.get(prevSt.stopId);
-      const nextStop = this.stops.get(curStopTime.stopId);
-      if (prevStop && nextStop) {
-        const dPrev = haversineMeters(vehicle.lat, vehicle.lon, prevStop.lat, prevStop.lon);
-        const dNext = haversineMeters(vehicle.lat, vehicle.lon, nextStop.lat, nextStop.lon);
-        const ratio = dPrev + dNext > 1 ? dPrev / (dPrev + dNext) : 0.5;
-        expectedSec = prevSt.depSec + ratio * (curStopTime.arrSec - prevSt.depSec);
-      }
-    }
-
-    const delay = Math.round(nowSec - expectedSec);
-    // Guard against bogus outlier values (> 35 min off)
-    if (Math.abs(delay) > 2100) return null;
-    return delay;
-  }
-
-  getStopDepartures(stopId, liveVehiclesMap, limitPerRoute = 5, routeFilter = null) {
-    const stop = this.stops.get(stopId);
-    if (!stop) return null;
-
-    const allDeps = this.stopDeparturesIndex.get(stopId) || [];
-    const now = new Date();
-    const todayInfo = getHelsinkiDateInfo(now);
-    const yesterdayInfo = getHelsinkiDateInfo(new Date(now.getTime() - 86400 * 1000));
-
-    const todayServices = this.getActiveServiceIds(todayInfo);
-    const yesterdayServices = this.getActiveServiceIds(yesterdayInfo);
-
-    // Index live vehicles by tripId
-    const liveByTrip = new Map();
-    if (liveVehiclesMap) {
-      for (const v of liveVehiclesMap.values()) {
-        if (v.tripId) liveByTrip.set(v.tripId, v);
-      }
-    }
-
-    const nowSec = todayInfo.secondsSinceMidnight;
-    const upcoming = [];
-
-    for (const dep of allDeps) {
-      if (routeFilter && dep.routeId !== routeFilter) continue;
-
-      let effectiveDepSec = null;
-      if (todayServices.has(dep.serviceId)) {
-        effectiveDepSec = dep.depSec;
-      } else if (
-        nowSec < 18000 &&
-        dep.depSec >= 86400 &&
-        yesterdayServices.has(dep.serviceId)
-      ) {
-        effectiveDepSec = dep.depSec - 86400;
-      } else {
-        continue;
-      }
-
-      // Skip final alighting stop (bus terminates here and doesn't board)
-      const tripSts = this.tripStopTimes.get(dep.tripId);
-      if (tripSts && tripSts.length > 1 && tripSts[tripSts.length - 1].seq === dep.seq) {
-        continue;
-      }
-
-      const liveVehicle = liveByTrip.get(dep.tripId);
-      let realtime = false;
-      let delaySec = 0;
-      let estimatedSec = effectiveDepSec;
-
-      if (liveVehicle) {
-        // If bus already passed this stop sequence, skip it
-        if (
-          liveVehicle.currentStopSequence != null &&
-          liveVehicle.currentStopSequence > dep.seq
-        ) {
-          continue;
-        }
-        const estDelay = this.estimateTripDelaySeconds(liveVehicle);
-        if (estDelay !== null) {
-          realtime = true;
-          delaySec = estDelay;
-          estimatedSec = effectiveDepSec + delaySec;
-        }
-      }
-
-      const minutesUntil = Math.round((estimatedSec - nowSec) / 60);
-      // Include departures from 1 min ago up to 6 hours ahead
-      if (minutesUntil < -1 || minutesUntil > 360) continue;
-
-      const route = this.routes.get(dep.routeId);
-      upcoming.push({
-        tripId: dep.tripId,
-        routeId: dep.routeId,
-        routeShortName: route?.shortName || dep.routeId,
-        headsign: dep.headsign || route?.longName || "",
-        scheduledTime: formatSecondsHHMM(effectiveDepSec),
-        estimatedTime: formatSecondsHHMM(estimatedSec),
-        minutesUntil: Math.max(0, minutesUntil),
-        realtime,
-        delayMinutes: Math.round(delaySec / 60),
-        vehicleId: liveVehicle?.vehicleId || null,
-        sortSec: estimatedSec,
-      });
-    }
-
-    upcoming.sort((a, b) => a.sortSec - b.sortSec);
-
-    // Group by routeShortName (matching Jouko screenshot #2!)
-    const groupedMap = new Map();
-    for (const item of upcoming) {
-      if (!groupedMap.has(item.routeId)) {
-        groupedMap.set(item.routeId, {
-          routeId: item.routeId,
-          routeShortName: item.routeShortName,
-          headsign: item.headsign,
-          departures: [],
-        });
-      }
-      const grp = groupedMap.get(item.routeId);
-      if (grp.departures.length < limitPerRoute) {
-        grp.departures.push(item);
-      }
-    }
-
-    const byRoute = [...groupedMap.values()].sort((a, b) =>
-      naturalRouteSort({ shortName: a.routeShortName }, { shortName: b.routeShortName })
-    );
-
-    return {
-      stop: {
-        id: stop.id,
-        code: stop.code,
-        name: stop.name,
-        lat: stop.lat,
-        lon: stop.lon,
-      },
-      generatedAt: now.toISOString(),
-      byRoute,
-      chronological: upcoming.slice(0, 12),
-    };
   }
 }
 
