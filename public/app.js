@@ -539,18 +539,6 @@ function renderRouteChipsStrip(vehiclesOnRoute = getVisibleRouteVehicles()) {
   const prevScrollLeft = els.routeChipsStrip.scrollLeft;
 
   const places = getPlacesForRoute(state.currentCity.id, state.selectedRouteId);
-  const dirs = state.selectedRouteDetails?.directions || [];
-  let oppositeCount = 0;
-  if (dirs.length >= 2 && state.selectedDirection !== "all") {
-    for (const v of state.vehicles.values()) {
-      if (
-        (v.routeId === state.selectedRouteId || v.routeShortName === state.selectedRouteId) &&
-        v.directionId !== state.selectedDirection
-      ) {
-        oppositeCount++;
-      }
-    }
-  }
 
   let html = "";
 
@@ -580,18 +568,11 @@ function renderRouteChipsStrip(vehiclesOnRoute = getVisibleRouteVehicles()) {
         </button>`;
       })
       .join("");
-  } else if (oppositeCount === 0 && places.length === 0) {
+  } else if (places.length === 0) {
     html += `<span class="live-bus-empty">Ei busseja tähän suuntaan</span>`;
   }
 
-  // 3. Opposite direction quick flip chip
-  if (oppositeCount > 0) {
-    html += `<button class="live-bus-chip opposite-chip" id="flipToOppositeBtn" title="Käännä suunta">
-      <span>⇄ ${oppositeCount} vastakkaiseen</span>
-    </button>`;
-  }
-
-  // 4. Whole route & add address controls
+  // 3. Whole route & add address controls
   if (places.length > 0) {
     html += `<button class="place-chip fit-chip" id="fitWholeRouteBtn" title="Näytä koko reitti kartalla">Koko reitti</button>`;
   }
@@ -610,9 +591,6 @@ function renderRouteChipsStrip(vehiclesOnRoute = getVisibleRouteVehicles()) {
   els.routeChipsStrip.querySelectorAll(".live-bus-chip[data-vid]").forEach((btn) => {
     btn.addEventListener("click", () => focusAndFollowBus(btn.dataset.vid));
   });
-
-  const flipBtn = document.getElementById("flipToOppositeBtn");
-  if (flipBtn) flipBtn.addEventListener("click", cycleDirection);
 
   const fitBtn = document.getElementById("fitWholeRouteBtn");
   if (fitBtn) fitBtn.addEventListener("click", fitSelectedRouteBounds);

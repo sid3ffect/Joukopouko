@@ -300,16 +300,6 @@ body,
   flex-shrink: 0;
 }
 
-.live-bus-chip.opposite-chip {
-  background: rgba(255, 255, 255, 0.22);
-  border-color: rgba(255, 255, 255, 0.45);
-}
-
-.live-bus-chip.opposite-chip:hover {
-  background: rgba(255, 255, 255, 0.34);
-  border-color: #fff;
-}
-
 .live-bus-empty {
   flex: 0 0 auto;
   color: rgba(255, 255, 255, 0.92);
