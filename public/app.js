@@ -374,8 +374,9 @@ function createBusMarkerEntry(v, isSelected, showHalo) {
   const el = document.createElement("div");
   el.className = "bus-marker-el";
 
+  const isTram = v.mode === "TRAM";
   const wrap = document.createElement("div");
-  wrap.className = `bus-badge-wrap${isSelected ? " selected" : ""}`;
+  wrap.className = `bus-badge-wrap${isSelected ? " selected" : ""}${isTram ? " is-tram" : ""}`;
 
   const halo = document.createElement("div");
   halo.className = "bus-gps-halo";
@@ -437,7 +438,8 @@ function updateBusMarkerEntry(entry, v, isSelected, showHalo) {
     entry.pill.textContent = num;
     entry.pill.className = `bus-pill${num.length >= 3 ? " wide" : ""}`;
   }
-  entry.wrap.className = `bus-badge-wrap${isSelected ? " selected" : ""}`;
+  const isTram = v.mode === "TRAM";
+  entry.wrap.className = `bus-badge-wrap${isSelected ? " selected" : ""}${isTram ? " is-tram" : ""}`;
   entry.halo.style.display = showHalo ? "" : "none";
   entry.el.style.zIndex = isSelected ? "20" : "10";
 
@@ -1232,6 +1234,7 @@ async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
         v.routeId = rMeta.id;
         v.routeShortName = rMeta.shortName;
         v.routeLongName = rMeta.longName;
+        if (rMeta.mode === "TRAM") v.mode = "TRAM";
       }
       if (v.stopId) {
         const sMeta = state.stopsById.get(v.stopId);
@@ -1319,8 +1322,9 @@ async function renderStopDepartures(stopId) {
         })
         .join("");
 
+      const isTram = state.routesById.get(grp.routeId)?.mode === "TRAM";
       return `<div class="dep-row">
-        <button class="route-circle-btn" data-route-id="${escapeHtml(grp.routeId)}" title="Näytä linja ${escapeHtml(grp.routeShortName)} kartalla">
+        <button class="route-circle-btn${isTram ? " is-tram" : ""}" data-route-id="${escapeHtml(grp.routeId)}" title="Näytä linja ${escapeHtml(grp.routeShortName)} kartalla">
           ${escapeHtml(grp.routeShortName)}
         </button>
         <div class="dep-times-col">
@@ -1463,6 +1467,10 @@ const BUS_SVG = `<svg viewBox="0 0 24 24" width="26" height="26" fill="currentCo
   <path d="M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"/>
 </svg>`;
 
+const TRAM_SVG = `<svg viewBox="0 0 24 24" width="26" height="26" fill="currentColor">
+  <path d="M19 16.94V8.5c0-2.79-2.61-3.4-6.01-3.49l.76-1.51H17V2H7v1.5h4.75l-.76 1.52C7.86 5.11 5 5.73 5 8.5v8.44c0 1.45 1.19 2.66 2.59 2.97L6 21.5v.5h2.23l2-2H14l2 2h2v-.5l-1.59-1.59c1.4-.31 2.59-1.52 2.59-2.97zM12 18.5c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm5-4.5H7V9h10v5z"/>
+</svg>`;
+
 function openRouteModal() {
   els.routeSearchInput.value = "";
   renderRouteList("");
@@ -1515,15 +1523,17 @@ function renderRouteList(query) {
   for (const r of filtered) {
     const cnt = activeCounts.get(r.id) || 0;
     const isActive = state.selectedRouteId === r.id;
+    const isTram = r.mode === "TRAM";
     const savedForRoute = getPlacesForRoute(state.currentCity.id, r.id);
     const savedBadge =
       savedForRoute.length > 0
         ? `<span class="route-saved-badge">📍 ${escapeHtml(savedForRoute.map((p) => p.label).join(", "))}</span>`
         : "";
+    const tramTag = isTram ? `<span class="route-tram-tag">Ratikka</span>` : "";
     html += `<button class="route-item${isActive ? " active" : ""}" data-route-id="${escapeHtml(r.id)}">
-      <div class="route-bus-icon">${BUS_SVG}</div>
+      <div class="route-bus-icon${isTram ? " is-tram" : ""}">${isTram ? TRAM_SVG : BUS_SVG}</div>
       <div class="route-item-text">
-        <div class="route-item-num">${escapeHtml(r.shortName)}</div>
+        <div class="route-item-num">${escapeHtml(r.shortName)}${tramTag}</div>
         <div class="route-item-name">${escapeHtml(r.longName || state.currentCity.brandSubtitle)}</div>
         ${savedBadge}
       </div>
@@ -1686,6 +1696,7 @@ function connectDirectMqtt() {
     try {
       const feed = window.GtfsRtDecoder.decodeFeedMessage(payload);
       const parts = topic.split("/");
+      const topicMode = (parts[6] || "").toUpperCase();
       const topicRouteId = parts[7] || "";
       const topicDir = parts[8] !== "" && parts[8] !== undefined ? parseInt(parts[8], 10) : 0;
       const topicHeadsign = parts[9] || "";
@@ -1725,6 +1736,7 @@ function connectDirectMqtt() {
           routeId,
           routeShortName: routeMeta?.shortName || topicShortName || routeId || "?",
           routeLongName: routeMeta?.longName || "",
+          mode: routeMeta?.mode === "TRAM" || topicMode === "TRAM" ? "TRAM" : "BUS",
           directionId:
             vp.trip?.directionId !== undefined && vp.trip?.directionId !== null
               ? vp.trip.directionId

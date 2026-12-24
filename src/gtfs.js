@@ -203,11 +203,14 @@ class GtfsStore {
     forEachCsvRow(readTxt("routes.txt"), (cols, h) => {
       const id = cols[h.route_id];
       if (!id) return;
+      const rType = parseInt(cols[h.route_type], 10);
+      const isTram = rType === 0 || (rType >= 900 && rType <= 907);
       routes.set(id, {
         id,
         shortName: cols[h.route_short_name] || id,
         longName: cols[h.route_long_name] || "",
         color: cols[h.route_color] ? `#${cols[h.route_color]}` : "#E6007E",
+        mode: isTram ? "TRAM" : "BUS",
       });
     });
 

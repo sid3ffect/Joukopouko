@@ -617,14 +617,31 @@ body,
   font-size: 11px;
 }
 
+.bus-badge-wrap.is-tram .bus-pill {
+  background: #da2128;
+}
+
+.bus-badge-wrap.is-tram .bus-heading-arrow {
+  border-bottom-color: #da2128;
+}
+
 .bus-badge-wrap.selected .bus-pill {
   background: var(--jouko-pink);
   transform: scale(1.18);
   box-shadow: 0 4px 16px rgba(230, 0, 126, 0.55);
 }
 
+.bus-badge-wrap.selected.is-tram .bus-pill {
+  background: #da2128;
+  box-shadow: 0 4px 16px rgba(218, 33, 40, 0.55);
+}
+
 .bus-badge-wrap.selected .bus-heading-arrow {
   border-bottom-color: var(--jouko-pink);
+}
+
+.bus-badge-wrap.selected.is-tram .bus-heading-arrow {
+  border-bottom-color: #da2128;
 }
 
 /* User GPS Location Marker */
@@ -783,6 +800,14 @@ body,
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
+}
+
+.route-circle-btn.is-tram {
+  background: #da2128;
+}
+
+.route-circle-btn.is-tram:hover {
+  background: #b91c1c;
 }
 
 .route-circle-btn:hover {
@@ -1253,6 +1278,23 @@ body,
 
 .route-item.active .route-bus-icon {
   color: var(--jouko-pink);
+}
+
+.route-bus-icon.is-tram,
+.route-item.active .route-bus-icon.is-tram {
+  color: #da2128;
+}
+
+.route-tram-tag {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: 10.5px;
+  font-weight: 700;
+  vertical-align: middle;
+  background: #fee2e2;
+  color: #b91c1c;
 }
 
 .route-item-text {
