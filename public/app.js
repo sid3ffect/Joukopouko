@@ -5,6 +5,7 @@ const DEFAULT_CITIES = [
     brandSubtitle: "Lappeenrannan seudun joukkoliikenne",
     authorityName: "Jouko",
     mqttTopic: "/gtfsrt/vp/Lappeenranta/#",
+    digitransitFeed: "Lappeenranta",
     center: [28.1887, 61.0587],
     zoom: 12.6,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, Yliopisto, Lavolankatu)...",
@@ -17,6 +18,7 @@ const DEFAULT_CITIES = [
     brandSubtitle: "Lahden seudun liikenne (LSL)",
     authorityName: "LSL",
     mqttTopic: "/gtfsrt/vp/Lahti/#",
+    digitransitFeed: "Lahti",
     center: [25.6612, 60.9827],
     zoom: 12.4,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Kauppatori, Matkakeskus, Mukkula)...",
@@ -29,6 +31,7 @@ const DEFAULT_CITIES = [
     brandSubtitle: "Jyväskylän seudun joukkoliikenne (Linkki)",
     authorityName: "Linkki",
     mqttTopic: "/gtfsrt/vp/LINKKI/#",
+    digitransitFeed: "LINKKI",
     center: [25.7473, 62.2426],
     zoom: 12.5,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, Mattilanniemi, Keltinmäki)...",
@@ -41,6 +44,7 @@ const DEFAULT_CITIES = [
     brandSubtitle: "Tampereen seudun joukkoliikenne (Nysse)",
     authorityName: "Nysse",
     mqttTopic: "/gtfsrt/vp/tampere/#",
+    digitransitFeed: "tampere",
     center: [23.761, 61.4978],
     zoom: 12.4,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskustori, Hervanta, Sorin aukio)...",
@@ -53,6 +57,7 @@ const DEFAULT_CITIES = [
     brandSubtitle: "Oulun joukkoliikenne (OSL)",
     authorityName: "OSL",
     mqttTopic: "/gtfsrt/vp/OULU/#",
+    digitransitFeed: "OULU",
     center: [25.4719, 65.0121],
     zoom: 12.3,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Rotuaari, Yliopisto, Tuira)...",
@@ -65,6 +70,7 @@ const DEFAULT_CITIES = [
     brandSubtitle: "Kuopion seudun joukkoliikenne (Vilkku)",
     authorityName: "Vilkku",
     mqttTopic: "/gtfsrt/vp/Kuopio/#",
+    digitransitFeed: "Kuopio",
     center: [27.6782, 62.8924],
     zoom: 12.5,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, KYS, Petonen)...",
@@ -77,6 +83,7 @@ const DEFAULT_CITIES = [
     brandSubtitle: "Joensuun seudun joukkoliikenne (JOJO)",
     authorityName: "JOJO",
     mqttTopic: "/gtfsrt/vp/Joensuu/#",
+    digitransitFeed: "Joensuu",
     center: [29.7636, 62.601],
     zoom: 12.5,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, Rantakylä, Yliopisto)...",
@@ -89,6 +96,7 @@ const DEFAULT_CITIES = [
     brandSubtitle: "Kouvolan joukkoliikenne (Koutsi)",
     authorityName: "Koutsi",
     mqttTopic: "/gtfsrt/vp/Kouvola/#",
+    digitransitFeed: "Kouvola",
     center: [26.7042, 60.8679],
     zoom: 12.5,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Matkakeskus, Kuusankoski, Veturi)...",
@@ -101,6 +109,7 @@ const DEFAULT_CITIES = [
     brandSubtitle: "Kotkan seudun liikenne",
     authorityName: "Kotka",
     mqttTopic: "/gtfsrt/vp/Kotka/#",
+    digitransitFeed: "Kotka",
     center: [26.9458, 60.4664],
     zoom: 12.4,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Kotkansaari, Karhula, Mussalo)...",
@@ -113,6 +122,7 @@ const DEFAULT_CITIES = [
     brandSubtitle: "Mikkelin joukkoliikenne (Wali)",
     authorityName: "Wali",
     mqttTopic: "/gtfsrt/vp/Mikkeli/#",
+    digitransitFeed: "Mikkeli",
     center: [27.2721, 61.6887],
     zoom: 12.7,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Hallitustori, Matkakeskus, Rantakylä)...",
@@ -232,6 +242,22 @@ const state = {
   trainsSubscribed: false,
   mapLoaded: false,
   cityLoadSeq: 0,
+  // Section B (#9 Service Alerts & #10 Door-to-Door Trip Planner)
+  alerts: {
+    list: [],
+    byRouteId: new Map(),
+    byRouteShortName: new Map(),
+    byStopId: new Map(),
+    cityWide: [],
+    fetchedAt: 0,
+  },
+  tripOrigin: null, // { label, lat, lon }
+  tripDest: null,   // { label, lat, lon }
+  tripMode: "now",  // "now" | "depart" | "arrive"
+  tripResults: [],
+  activeTrip: null, // selected itinerary drawn on map
+  tripCardOpen: false,
+  tripSuggestField: null, // "from" | "to"
 };
 
 const els = {
@@ -241,6 +267,10 @@ const els = {
   cityList: document.getElementById("cityList"),
   toggleTrainsBtn: document.getElementById("toggleTrainsBtn"),
   toggleTrainsPill: document.getElementById("toggleTrainsPill"),
+  drawerAlertsBtn: document.getElementById("drawerAlertsBtn"),
+  drawerAlertsBadge: document.getElementById("drawerAlertsBadge"),
+  apiKeyInput: document.getElementById("apiKeyInput"),
+  saveApiKeyBtn: document.getElementById("saveApiKeyBtn"),
   dataUpdatedText: document.getElementById("dataUpdatedText"),
   offlineBanner: document.getElementById("offlineBanner"),
   brandBtn: document.getElementById("brandBtn"),
@@ -255,6 +285,13 @@ const els = {
   directionSwapText: document.getElementById("directionSwapText"),
   clearRouteBtn: document.getElementById("clearRouteBtn"),
   routeChipsStrip: document.getElementById("routeChipsStrip"),
+  routeAlertStrip: document.getElementById("routeAlertStrip"),
+  alertsPillBtn: document.getElementById("alertsPillBtn"),
+  alertsPillText: document.getElementById("alertsPillText"),
+  tripActiveBanner: document.getElementById("tripActiveBanner"),
+  tripActiveText: document.getElementById("tripActiveText"),
+  reopenTripCardBtn: document.getElementById("reopenTripCardBtn"),
+  clearTripBtn: document.getElementById("clearTripBtn"),
   alarmBanner: document.getElementById("alarmBanner"),
   alarmBannerText: document.getElementById("alarmBannerText"),
   cancelAlarmBtn: document.getElementById("cancelAlarmBtn"),
@@ -277,6 +314,7 @@ const els = {
   toggleStopsBtn: document.getElementById("toggleStopsBtn"),
   locateBtn: document.getElementById("locateBtn"),
   selectRouteBtn: document.getElementById("selectRouteBtn"),
+  openTripPlannerBtn: document.getElementById("openTripPlannerBtn"),
   routeModal: document.getElementById("routeModal"),
   closeRouteModalBtn: document.getElementById("closeRouteModalBtn"),
   routeSearchInput: document.getElementById("routeSearchInput"),
@@ -296,6 +334,21 @@ const els = {
   placeAddressInput: document.getElementById("placeAddressInput"),
   placeUseGpsBtn: document.getElementById("placeUseGpsBtn"),
   placeResultsList: document.getElementById("placeResultsList"),
+  alertsModal: document.getElementById("alertsModal"),
+  closeAlertsModalBtn: document.getElementById("closeAlertsModalBtn"),
+  alertsModalMeta: document.getElementById("alertsModalMeta"),
+  alertsList: document.getElementById("alertsList"),
+  tripModal: document.getElementById("tripModal"),
+  closeTripModalBtn: document.getElementById("closeTripModalBtn"),
+  tripFromInput: document.getElementById("tripFromInput"),
+  tripFromGpsBtn: document.getElementById("tripFromGpsBtn"),
+  tripToInput: document.getElementById("tripToInput"),
+  tripSwapBtn: document.getElementById("tripSwapBtn"),
+  tripQuickPlaces: document.getElementById("tripQuickPlaces"),
+  tripTimeInput: document.getElementById("tripTimeInput"),
+  tripSearchBtn: document.getElementById("tripSearchBtn"),
+  tripSuggestList: document.getElementById("tripSuggestList"),
+  tripResultsList: document.getElementById("tripResultsList"),
   goOverlay: document.getElementById("goOverlay"),
   goLineBadge: document.getElementById("goLineBadge"),
   goTitle: document.getElementById("goTitle"),
@@ -342,7 +395,9 @@ if (map.touchZoomRotate && map.touchZoomRotate.disableRotation) {
 
 const busMarkers = new Map();
 const savedPlaceMarkers = [];
+const tripMarkers = [];
 let placeSearchTimer = null;
+let tripSuggestTimer = null;
 let mqttClient = null;
 let userMarker = null;
 let stopRefreshTimer = null;
@@ -636,6 +691,7 @@ function setShowTrains(enabled) {
     }
     showToast("🚆 VR-junat näkyvissä kartalla (65 km säteellä)");
   }
+  refreshCityAlerts();
 }
 syncTrainsToggleUi();
 
@@ -678,7 +734,7 @@ function setupMapLayers() {
   const labelHalo = isDark ? "rgba(15, 23, 42, 0.92)" : "rgba(255, 255, 255, 0.95)";
   const routeColor = isDark ? "#f43f8e" : "#E6007E";
 
-  for (const srcId of ["route-lines", "route-stops", "all-stops", "walk-line"]) {
+  for (const srcId of ["route-lines", "route-stops", "all-stops", "walk-line", "trip-walk", "trip-transit"]) {
     if (!map.getSource(srcId)) {
       map.addSource(srcId, { type: "geojson", data: emptyFeatureCollection() });
     }
@@ -696,6 +752,36 @@ function setupMapLayers() {
         "line-width": 3.5,
         "line-dasharray": [2, 2],
         "line-opacity": 0.9,
+      },
+    });
+  }
+
+  // Door-to-door planned itinerary layers (#10)
+  if (!map.getLayer("trip-walk-layer")) {
+    map.addLayer({
+      id: "trip-walk-layer",
+      type: "line",
+      source: "trip-walk",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": "#2563eb",
+        "line-width": 4,
+        "line-dasharray": [1.8, 1.8],
+        "line-opacity": 0.92,
+      },
+    });
+  }
+
+  if (!map.getLayer("trip-transit-layer")) {
+    map.addLayer({
+      id: "trip-transit-layer",
+      type: "line",
+      source: "trip-transit",
+      layout: { "line-cap": "round", "line-join": "round" },
+      paint: {
+        "line-color": ["coalesce", ["get", "color"], routeColor],
+        "line-width": ["interpolate", ["linear"], ["zoom"], 10, 4.5, 14, 6.5, 17, 8.5],
+        "line-opacity": 0.95,
       },
     });
   }
@@ -837,6 +923,9 @@ function setupMapLayers() {
     renderFavoriteRoutesOverlay();
   } else if (state.selectedRouteDetails) {
     renderSelectedRouteOverlay();
+  }
+  if (state.activeTrip) {
+    drawActiveTripOnMap(state.activeTrip, false);
   }
 }
 
@@ -1607,28 +1696,37 @@ async function geocodeAddressQuery(rawQuery) {
   const [cityLon, cityLat] = state.currentCity.center;
 
   let results = [];
-  try {
-    const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(queryWithCity)}&lat=${cityLat}&lon=${cityLon}&limit=6`;
-    const r = await fetch(url);
-    if (r.ok) {
-      const data = await r.json();
-      results = (data.features || []).map((f) => {
-        const p = f.properties || {};
-        const streetPart = [p.street || p.name, p.housenumber].filter(Boolean).join(" ").trim();
-        const title = streetPart || p.name || q;
-        const area = [p.district, p.city || p.county || cityName].filter(Boolean).join(", ");
-        const fullAddress = [title, p.city || cityName].filter(Boolean).join(", ");
-        return {
-          title,
-          subtitle: area || cityName,
-          fullAddress,
-          lon: f.geometry.coordinates[0],
-          lat: f.geometry.coordinates[1],
-        };
-      });
+  if (window.DigitransitApi) {
+    try {
+      results = await window.DigitransitApi.geocodeAutocomplete(q, cityLat, cityLon, 6);
+    } catch {
+      results = [];
     }
-  } catch {
-    // Fallback below
+  }
+  if (results.length === 0) {
+    try {
+      const url = `https://photon.komoot.io/api/?q=${encodeURIComponent(queryWithCity)}&lat=${cityLat}&lon=${cityLon}&limit=6`;
+      const r = await fetch(url);
+      if (r.ok) {
+        const data = await r.json();
+        results = (data.features || []).map((f) => {
+          const p = f.properties || {};
+          const streetPart = [p.street || p.name, p.housenumber].filter(Boolean).join(" ").trim();
+          const title = streetPart || p.name || q;
+          const area = [p.district, p.city || p.county || cityName].filter(Boolean).join(", ");
+          const fullAddress = [title, p.city || cityName].filter(Boolean).join(", ");
+          return {
+            title,
+            subtitle: area || cityName,
+            fullAddress,
+            lon: f.geometry.coordinates[0],
+            lat: f.geometry.coordinates[1],
+          };
+        });
+      }
+    } catch {
+      // Fallback below
+    }
   }
 
   if (results.length === 0) {
@@ -1676,6 +1774,7 @@ async function renderFavoriteRoutesOverlay(fitBounds = false) {
   const swapIcon = document.getElementById("directionSwapIcon");
   if (swapIcon) swapIcon.style.display = "none";
   els.routeChipsStrip.innerHTML = "";
+  els.routeAlertStrip.classList.add("hidden");
   clearSavedPlaceMarkers();
 
   const detailsList = await Promise.all(
@@ -1721,6 +1820,7 @@ function renderSelectedRouteOverlay() {
     els.headerTitle.textContent = "Kaikki linjat";
     clearSavedPlaceMarkers();
     els.routeChipsStrip.innerHTML = "";
+    els.routeAlertStrip.classList.add("hidden");
     if (state.mapLoaded) {
       map.getSource("route-lines")?.setData(emptyFeatureCollection());
       map.getSource("route-stops")?.setData(emptyFeatureCollection());
@@ -1748,6 +1848,7 @@ function renderSelectedRouteOverlay() {
   } else {
     els.directionLabel.textContent = details.longName || `Linja ${details.shortName}`;
   }
+  updateRouteAlertStrip();
 
   const lineFeatures = [];
   const stopFeatures = [];
@@ -1904,6 +2005,9 @@ function openMenu() {
   renderCityList();
   syncThemeButtons();
   syncTrainsToggleUi();
+  if (els.apiKeyInput && window.DigitransitApi) {
+    els.apiKeyInput.value = window.DigitransitApi.getApiKey();
+  }
   els.menuOverlay.classList.remove("hidden");
 }
 
@@ -1969,6 +2073,7 @@ async function switchCity(cityId, animateMove = true, initialHashState = null) {
 
   stopFollowingBus();
   closeInfoCard();
+  clearPlannedTrip();
   state.selectedRouteId = null;
   state.selectedRouteDetails = null;
   state.selectedDirection = "all";
@@ -1997,6 +2102,7 @@ async function switchCity(cityId, animateMove = true, initialHashState = null) {
   }
 
   subscribeCityMqtt(city.mqttTopic);
+  refreshCityAlerts();
 
   try {
     const [routesRes, stopsRes] = await Promise.all([
@@ -2058,6 +2164,7 @@ async function switchCity(cityId, animateMove = true, initialHashState = null) {
 // Stop Departures Card (#2 Walk ETA + Dashed Line, #3 Departure Alarm, #6 Wallboard Button)
 async function openStopCard(stopId, customSubtitle = null) {
   stopFollowingBus();
+  state.tripCardOpen = false;
   state.selectedVehicleId = null;
   state.selectedStopId = stopId;
   renderVehicles();
@@ -2170,9 +2277,10 @@ async function renderStopDepartures(stopId, customSubtitle = null) {
   }
 
   const walkHtml = buildWalkFeasibilityHtml(data.stop, data.next);
+  const stopAlertsHtml = buildInlineAlertsHtml(getAlertsForStop(stopId, data.byRoute));
 
   if (!data.byRoute || data.byRoute.length === 0) {
-    els.infoCardBody.innerHTML = `${walkHtml}<div class="dep-empty">Ei tulevia lähtöjä lähitunteina tältä pysäkiltä.</div>`;
+    els.infoCardBody.innerHTML = `${stopAlertsHtml}${walkHtml}<div class="dep-empty">Ei tulevia lähtöjä lähitunteina tältä pysäkiltä.</div>`;
     return;
   }
 
@@ -2180,6 +2288,7 @@ async function renderStopDepartures(stopId, customSubtitle = null) {
   els.infoCardSubtitle.textContent = customSubtitle || "Seuraavat arvioidut lähdöt:";
 
   els.infoCardBody.innerHTML =
+    stopAlertsHtml +
     walkHtml +
     data.byRoute
       .map((grp) => {
@@ -2234,6 +2343,7 @@ async function shareVehicleLive(v) {
 function openBusCard(vehicleId) {
   clearInterval(stopRefreshTimer);
   updateWalkLineToStop(null);
+  state.tripCardOpen = false;
   const hadStop = state.selectedStopId !== null;
   state.selectedStopId = null;
   state.selectedVehicleId = vehicleId;
@@ -2292,12 +2402,16 @@ function renderBusCardContent(v) {
       ? `Digitraffic Live · juna #${v.vehicleId}`
       : v.routeLongName || `Ajoneuvo #${v.vehicleId}`;
 
-  // #7 Accessibility / bike pills from GTFS
+  // #7 Accessibility / bike pills from GTFS + #11 GTFS-RT occupancy_status pill
   const routeMeta = v.mode !== "RAIL" ? state.routesById.get(v.routeId) : null;
+  const occPill = formatOccupancyPillHtml(v.occupancyStatus);
   const accessPills = [
     routeMeta?.wheelchairAccessible ? `<span class="bus-meta-pill">♿ Esteetön</span>` : "",
     routeMeta?.bikesAllowed ? `<span class="bus-meta-pill">🚲 Pyörä OK</span>` : "",
+    occPill,
   ].join("");
+  const busAlertsHtml =
+    v.mode !== "RAIL" ? buildInlineAlertsHtml(getAlertsForRoute(v.routeId, v.routeShortName)) : "";
 
   const upcomingStops =
     v.mode !== "RAIL" ? scheduleEngine.getVehicleUpcomingStops(v, state.stopsById, 4) : [];
@@ -2334,6 +2448,7 @@ function renderBusCardContent(v) {
   const isFollowing = state.followingVehicleId === v.vehicleId;
 
   els.infoCardBody.innerHTML = `
+    ${busAlertsHtml}
     <div class="bus-detail-strip">
       <span class="bus-meta-pill ${scheduleClass}">● ${escapeHtml(scheduleText)}</span>
       <span class="bus-meta-pill">${v.speedKmh} km/h</span>
@@ -2416,6 +2531,7 @@ function closeInfoCard() {
   const hadSelection = state.selectedVehicleId !== null || state.selectedStopId !== null;
   state.selectedVehicleId = null;
   state.selectedStopId = null;
+  state.tripCardOpen = false;
   els.infoCard.classList.add("hidden");
   if (hadSelection) {
     renderVehicles();
@@ -2657,6 +2773,11 @@ function renderRouteRowHtml(r, activeCounts) {
       ? `<span class="route-saved-badge">📍 ${escapeHtml(savedForRoute.map((p) => p.label).join(", "))}</span>`
       : "";
   const tramTag = isTram ? `<span class="route-tram-tag">Ratikka</span>` : "";
+  const routeAlerts = getAlertsForRoute(r.id, r.shortName);
+  const alertTag =
+    routeAlerts.length > 0
+      ? `<span class="route-alert-tag" title="${escapeHtml(routeAlerts[0].header)}">⚠ ${routeAlerts.length}</span>`
+      : "";
   const accessIcons =
     r.wheelchairAccessible || r.bikesAllowed
       ? `<span class="route-access-tags">${r.wheelchairAccessible ? "♿" : ""}${r.bikesAllowed ? "🚲" : ""}</span>`
@@ -2666,7 +2787,7 @@ function renderRouteRowHtml(r, activeCounts) {
     <button class="route-item" data-route-id="${escapeHtml(r.id)}">
       <div class="route-bus-icon${isTram ? " is-tram" : ""}">${isTram ? TRAM_SVG : BUS_SVG}</div>
       <div class="route-item-text">
-        <div class="route-item-num">${escapeHtml(r.shortName)}${tramTag}${accessIcons}</div>
+        <div class="route-item-num">${escapeHtml(r.shortName)}${tramTag}${alertTag}${accessIcons}</div>
         <div class="route-item-name">${escapeHtml(r.longName || state.currentCity.brandSubtitle)}</div>
         ${savedBadge}
       </div>
@@ -3101,6 +3222,7 @@ function connectDirectMqtt() {
               ? Number(vp.currentStopSequence)
               : null,
           currentStatus: vp.currentStatus || "IN_TRANSIT_TO",
+          occupancyStatus: vp.occupancyStatus || null,
           timestamp: vp.timestamp ? Number(vp.timestamp) : Math.floor(now / 1000),
           receivedAt: now,
           delayMinutes: null,
@@ -3278,12 +3400,865 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
     closeBoardMode();
     closeGoMode();
+    closeAlertsModal();
+    closeTripModal();
     closeMenu();
     closeRouteModal();
     closeStopModal();
     closePlaceModal();
     closeInfoCard();
   }
+});
+
+// ============================================================================
+// SECTION B FEATURES: #11 Occupancy, #9 Service Alerts, #10 Door-to-Door Trips
+// ============================================================================
+
+function formatOccupancyPillHtml(occ) {
+  if (!occ) return "";
+  if (occ === "EMPTY" || occ === "MANY_SEATS_AVAILABLE") {
+    return `<span class="occ-pill low">🟢 Tilaa</span>`;
+  }
+  if (occ === "FEW_SEATS_AVAILABLE") {
+    return `<span class="occ-pill med">🟡 Vähän istumapaikkoja</span>`;
+  }
+  if (occ === "STANDING_ROOM_ONLY") {
+    return `<span class="occ-pill med">🟠 Seisomapaikkoja</span>`;
+  }
+  if (occ === "CRUSHED_STANDING_ROOM_ONLY" || occ === "FULL" || occ === "NOT_ACCEPTING_PASSENGERS") {
+    return `<span class="occ-pill high">🔴 Täynnä</span>`;
+  }
+  return "";
+}
+
+function formatAlertEffectFi(effect) {
+  const map = {
+    NO_SERVICE: "Ei liikennettä",
+    REDUCED_SERVICE: "Supistettu liikenne",
+    SIGNIFICANT_DELAYS: "Myöhästymisiä",
+    DETOUR: "Poikkeusreitti",
+    ADDITIONAL_SERVICE: "Lisäliikenne",
+    MODIFIED_SERVICE: "Poikkeusaikataulu",
+    STOP_MOVED: "Pysäkkimuutos",
+    NO_EFFECT: "Tiedote",
+  };
+  return map[effect] || "Liikennetiedote";
+}
+
+function getAlertsForRoute(routeId, shortName) {
+  const hits = new Map();
+  if (routeId && state.alerts.byRouteId.has(routeId)) {
+    for (const a of state.alerts.byRouteId.get(routeId)) hits.set(a.id, a);
+  }
+  if (shortName) {
+    const key = String(shortName).toUpperCase();
+    if (state.alerts.byRouteShortName.has(key)) {
+      for (const a of state.alerts.byRouteShortName.get(key)) hits.set(a.id, a);
+    }
+  }
+  return [...hits.values()];
+}
+
+function getAlertsForStop(stopId, byRoute = []) {
+  const hits = new Map();
+  if (stopId && state.alerts.byStopId.has(stopId)) {
+    for (const a of state.alerts.byStopId.get(stopId)) hits.set(a.id, a);
+  }
+  for (const grp of byRoute || []) {
+    for (const a of getAlertsForRoute(grp.routeId, grp.routeShortName)) {
+      hits.set(a.id, a);
+    }
+  }
+  return [...hits.values()];
+}
+
+function buildInlineAlertsHtml(alerts) {
+  if (!alerts || alerts.length === 0) return "";
+  const top = alerts.slice(0, 2);
+  return top
+    .map((a) => {
+      const desc = a.description
+        ? `<div class="card-alert-desc">${escapeHtml(a.description)}</div>`
+        : "";
+      return `<details class="card-alert-box">
+        <summary class="card-alert-title"><span>⚠ ${escapeHtml(a.header)}</span></summary>
+        ${desc}
+      </details>`;
+    })
+    .join("");
+}
+
+function updateAlertsIndicators() {
+  const count = state.alerts.list.length;
+  if (count > 0) {
+    els.alertsPillText.textContent = count === 1 ? "1 häiriö" : `${count} häiriötä`;
+    els.alertsPillBtn.classList.remove("hidden");
+    els.drawerAlertsBadge.textContent = String(count);
+    els.drawerAlertsBadge.classList.add("has-alert");
+  } else {
+    els.alertsPillBtn.classList.add("hidden");
+    els.drawerAlertsBadge.textContent = "0";
+    els.drawerAlertsBadge.classList.remove("has-alert");
+  }
+  updateRouteAlertStrip();
+}
+
+function updateRouteAlertStrip() {
+  if (!state.selectedRouteDetails || state.selectedRouteId === FAVORITES_VIEW_ID) {
+    els.routeAlertStrip.classList.add("hidden");
+    return;
+  }
+  const alerts = getAlertsForRoute(state.selectedRouteDetails.id, state.selectedRouteDetails.shortName);
+  if (alerts.length === 0) {
+    els.routeAlertStrip.classList.add("hidden");
+    return;
+  }
+  const extra = alerts.length > 1 ? ` (+${alerts.length - 1})` : "";
+  els.routeAlertStrip.textContent = `⚠ ${alerts[0].header}${extra}`;
+  els.routeAlertStrip.classList.remove("hidden");
+}
+
+let alertsReqSeq = 0;
+async function refreshCityAlerts() {
+  if (!window.DigitransitApi || !navigator.onLine) return;
+  const feed = state.currentCity.digitransitFeed;
+  if (!feed) return;
+  const reqId = ++alertsReqSeq;
+  const feeds = [feed];
+  if (state.showTrains) feeds.push("digitraffic");
+
+  try {
+    const res = await window.DigitransitApi.fetchCityAlerts(feeds);
+    if (reqId !== alertsReqSeq) return;
+    state.alerts = { ...res, fetchedAt: Date.now() };
+    updateAlertsIndicators();
+    if (!els.alertsModal.classList.contains("hidden")) renderAlertsModal();
+    if (!els.routeModal.classList.contains("hidden")) renderRouteList(els.routeSearchInput.value);
+  } catch {
+    // Keep existing alerts quietly if offline/rate-limited
+  }
+}
+
+setInterval(() => {
+  if (document.visibilityState === "visible") refreshCityAlerts();
+}, 180000);
+
+function openAlertsModal(prioritizeRouteShortName = null) {
+  els.alertsModal.classList.remove("hidden");
+  renderAlertsModal(prioritizeRouteShortName);
+  if (Date.now() - state.alerts.fetchedAt > 60000) {
+    refreshCityAlerts();
+  }
+}
+
+function closeAlertsModal() {
+  els.alertsModal.classList.add("hidden");
+}
+
+function formatAlertDateRange(startSec, endSec) {
+  if (!startSec && !endSec) return "";
+  const fmt = (sec) =>
+    new Date(sec * 1000).toLocaleString("fi-FI", {
+      day: "numeric",
+      month: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  if (startSec && endSec) return `Voimassa: ${fmt(startSec)} – ${fmt(endSec)}`;
+  if (startSec) return `Alkaen: ${fmt(startSec)}`;
+  return `Päättyy: ${fmt(endSec)}`;
+}
+
+function renderAlertsModal(prioritizeRouteShortName = null) {
+  const list = [...state.alerts.list];
+  if (prioritizeRouteShortName) {
+    const target = String(prioritizeRouteShortName).toUpperCase();
+    list.sort((a, b) => {
+      const aMatch = a.routes.some((r) => String(r.shortName).toUpperCase() === target) ? 0 : 1;
+      const bMatch = b.routes.some((r) => String(r.shortName).toUpperCase() === target) ? 0 : 1;
+      return aMatch - bMatch;
+    });
+  }
+
+  els.alertsModalMeta.textContent = `${state.currentCity.name}${state.showTrains ? " + VR" : ""} · ${
+    list.length === 0
+      ? "Ei aktiivisia häiriötiedotteita"
+      : list.length === 1
+      ? "1 aktiivinen tiedote"
+      : `${list.length} aktiivista tiedotetta`
+  }`;
+
+  if (list.length === 0) {
+    els.alertsList.innerHTML = `<div class="dep-empty" style="padding:36px 20px">
+      🟢 Ei aktiivisia poikkeus- tai häiriötiedotteita alueella ${escapeHtml(state.currentCity.name)}.
+    </div>`;
+    return;
+  }
+
+  els.alertsList.innerHTML = list
+    .map((a) => {
+      const severe = a.effect === "NO_SERVICE" || a.severity === "SEVERE";
+      const routePills = a.routes
+        .slice(0, 8)
+        .map((r) => `<span class="alert-entity-pill">Linja ${escapeHtml(r.shortName)}</span>`)
+        .join("");
+      const stopPills = a.stops
+        .slice(0, 4)
+        .map((s) => `<span class="alert-entity-pill is-stop">📍 ${escapeHtml(s.name)}</span>`)
+        .join("");
+      const range = formatAlertDateRange(a.startSec, a.endSec);
+      const upcomingTag = a.isUpcoming ? `<span class="alert-entity-pill is-stop">Tulossa</span>` : "";
+
+      return `<article class="alert-card${severe ? " is-severe" : ""}">
+        <div class="alert-card-top">
+          <span class="alert-effect-pill">${escapeHtml(formatAlertEffectFi(a.effect))}</span>
+          ${upcomingTag}
+          ${routePills}
+          ${stopPills}
+        </div>
+        <div class="alert-card-title">${escapeHtml(a.header)}</div>
+        ${a.description ? `<div class="alert-card-desc">${escapeHtml(a.description)}</div>` : ""}
+        ${range ? `<div class="alert-card-time">${escapeHtml(range)}</div>` : ""}
+      </article>`;
+    })
+    .join("");
+}
+
+// #10 Door-to-Door Trip Planner & Live Transfer Synchronization
+function formatClockMs(ms) {
+  if (!ms) return "--:--";
+  return new Date(ms).toLocaleTimeString("fi-FI", {
+    timeZone: "Europe/Helsinki",
+    hour: "2-digit",
+    minute: "2-digit",
+  });
+}
+
+function getAllSavedCityPlaces() {
+  const prefix = `${state.currentCity.id}:`;
+  const seen = new Set();
+  const list = [];
+  for (const [k, arr] of Object.entries(state.routePlaces || {})) {
+    if (!k.startsWith(prefix) || !Array.isArray(arr)) continue;
+    for (const p of arr) {
+      const sig = `${p.label}|${p.lat}|${p.lon}`;
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      list.push(p);
+    }
+  }
+  return list;
+}
+
+function renderTripQuickPlaces() {
+  const saved = getAllSavedCityPlaces();
+  const favStopIds = (state.favStops[state.currentCity.id] || []).slice(0, 4);
+  const favStops = favStopIds.map((id) => state.stopsById.get(id)).filter(Boolean);
+
+  if (saved.length === 0 && favStops.length === 0) {
+    els.tripQuickPlaces.classList.add("hidden");
+    return;
+  }
+
+  let html = "";
+  for (const p of saved.slice(0, 5)) {
+    html += `<button class="trip-quick-chip" data-q-lat="${p.lat}" data-q-lon="${p.lon}" data-q-label="${escapeHtml(p.label)}" type="button">📍 ${escapeHtml(p.label)}</button>`;
+  }
+  for (const s of favStops) {
+    html += `<button class="trip-quick-chip" data-q-lat="${s.lat}" data-q-lon="${s.lon}" data-q-label="${escapeHtml(s.name)}" type="button">★ ${escapeHtml(s.name)}</button>`;
+  }
+  els.tripQuickPlaces.innerHTML = html;
+  els.tripQuickPlaces.classList.remove("hidden");
+
+  els.tripQuickPlaces.querySelectorAll(".trip-quick-chip").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const loc = {
+        label: btn.dataset.qLabel,
+        lat: parseFloat(btn.dataset.qLat),
+        lon: parseFloat(btn.dataset.qLon),
+      };
+      if (!state.tripOrigin) {
+        state.tripOrigin = loc;
+        els.tripFromInput.value = loc.label;
+        els.tripToInput.focus();
+      } else {
+        state.tripDest = loc;
+        els.tripToInput.value = loc.label;
+        runTripSearch();
+      }
+    });
+  });
+}
+
+function openTripModal() {
+  els.tripSuggestList.classList.add("hidden");
+  renderTripQuickPlaces();
+  if (!state.tripOrigin && state.userPos) {
+    state.tripOrigin = {
+      label: "Oma GPS-sijainti",
+      lat: state.userPos[1],
+      lon: state.userPos[0],
+    };
+    els.tripFromInput.value = state.tripOrigin.label;
+  }
+  if (!els.tripTimeInput.value) {
+    const now = new Date();
+    els.tripTimeInput.value = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+  }
+  if (state.tripResults.length === 0) {
+    els.tripResultsList.innerHTML = `<div class="dep-empty" style="padding:26px 18px">
+      Syötä lähtöpaikka ja määränpää (esim. kotiosoite, pysäkki tai oppilaitos) saadaksesi ovelta ovelle -reitit ja reaaliaikaiset vaihtoajat.
+    </div>`;
+  }
+  els.tripModal.classList.remove("hidden");
+  setTimeout(() => {
+    if (!els.tripFromInput.value.trim()) els.tripFromInput.focus();
+    else els.tripToInput.focus();
+  }, 60);
+}
+
+function closeTripModal() {
+  els.tripModal.classList.add("hidden");
+  els.tripSuggestList.classList.add("hidden");
+}
+
+function buildTripIsoTime() {
+  if (state.tripMode === "now" || !els.tripTimeInput.value) return new Date().toISOString();
+  const [hh, mm] = els.tripTimeInput.value.split(":").map((n) => parseInt(n, 10));
+  if (Number.isNaN(hh) || Number.isNaN(mm)) return new Date().toISOString();
+  const d = new Date();
+  d.setHours(hh, mm, 0, 0);
+  if (d.getTime() < Date.now() - 3600000) d.setDate(d.getDate() + 1);
+  return d.toISOString();
+}
+
+async function searchTripSuggestions(field, rawQuery) {
+  const q = rawQuery.trim();
+  state.tripSuggestField = field;
+  if (q.length < 2) {
+    els.tripSuggestList.classList.add("hidden");
+    return;
+  }
+
+  const [cityLon, cityLat] = state.currentCity.center;
+  const ql = q.toLowerCase();
+
+  // Instant local stop matches
+  const localStops = state.stops
+    .filter((s) => s.name.toLowerCase().includes(ql) || (s.code && s.code.toLowerCase() === ql))
+    .slice(0, 3)
+    .map((s) => ({
+      title: `🚏 ${s.name}`,
+      subtitle: `${state.currentCity.name} · pysäkki`,
+      cleanLabel: s.name,
+      lat: s.lat,
+      lon: s.lon,
+    }));
+
+  let geoMatches = [];
+  if (window.DigitransitApi) {
+    try {
+      const res = await window.DigitransitApi.geocodeAutocomplete(q, cityLat, cityLon, 5);
+      geoMatches = res.map((g) => ({
+        title: `📍 ${g.title}`,
+        subtitle: g.subtitle,
+        cleanLabel: g.title,
+        lat: g.lat,
+        lon: g.lon,
+      }));
+    } catch {
+      geoMatches = [];
+    }
+  }
+
+  const activeInput = field === "from" ? els.tripFromInput : els.tripToInput;
+  if (activeInput.value.trim() !== q) return;
+
+  const combined = [...geoMatches, ...localStops].slice(0, 7);
+  if (combined.length === 0) {
+    els.tripSuggestList.classList.add("hidden");
+    return;
+  }
+
+  els.tripSuggestList.innerHTML = combined
+    .map(
+      (item, idx) => `<button class="route-item standalone" data-sug-idx="${idx}" type="button">
+        <div class="route-item-text">
+          <div class="route-item-num">${escapeHtml(item.title)}</div>
+          <div class="route-item-name">${escapeHtml(item.subtitle)}</div>
+        </div>
+      </button>`
+    )
+    .join("");
+  els.tripSuggestList.classList.remove("hidden");
+
+  els.tripSuggestList.querySelectorAll("[data-sug-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const picked = combined[parseInt(btn.dataset.sugIdx, 10)];
+      if (!picked) return;
+      const loc = { label: picked.cleanLabel, lat: picked.lat, lon: picked.lon };
+      if (field === "from") {
+        state.tripOrigin = loc;
+        els.tripFromInput.value = loc.label;
+      } else {
+        state.tripDest = loc;
+        els.tripToInput.value = loc.label;
+      }
+      els.tripSuggestList.classList.add("hidden");
+      if (state.tripOrigin && state.tripDest) runTripSearch();
+    });
+  });
+}
+
+async function resolveTripEndpointIfNeeded(field) {
+  const existing = field === "from" ? state.tripOrigin : state.tripDest;
+  const inputEl = field === "from" ? els.tripFromInput : els.tripToInput;
+  const raw = inputEl.value.trim();
+  if (existing && existing.label === raw) return existing;
+  if (!raw) return null;
+
+  const [cityLon, cityLat] = state.currentCity.center;
+  const ql = raw.toLowerCase();
+  const stopHit = state.stops.find((s) => s.name.toLowerCase() === ql || s.name.toLowerCase().startsWith(ql));
+
+  if (window.DigitransitApi) {
+    try {
+      const geo = await window.DigitransitApi.geocodeAutocomplete(raw, cityLat, cityLon, 1);
+      if (geo.length > 0) {
+        const loc = { label: geo[0].title, lat: geo[0].lat, lon: geo[0].lon };
+        if (field === "from") state.tripOrigin = loc;
+        else state.tripDest = loc;
+        inputEl.value = loc.label;
+        return loc;
+      }
+    } catch { /* fallback to stopHit */ }
+  }
+  if (stopHit) {
+    const loc = { label: stopHit.name, lat: stopHit.lat, lon: stopHit.lon };
+    if (field === "from") state.tripOrigin = loc;
+    else state.tripDest = loc;
+    inputEl.value = loc.label;
+    return loc;
+  }
+  return null;
+}
+
+async function runTripSearch() {
+  els.tripSuggestList.classList.add("hidden");
+  els.tripResultsList.innerHTML = `<div class="dep-empty" style="padding:28px">Haetaan parhaita reittejä ja live-vaihtoja…</div>`;
+
+  const from = await resolveTripEndpointIfNeeded("from");
+  const to = await resolveTripEndpointIfNeeded("to");
+
+  if (!from || !to) {
+    els.tripResultsList.innerHTML = `<div class="dep-empty" style="padding:24px">
+      ${!from ? "Valitse lähtöpaikka (tai paina 📍 GPS)." : "Valitse määränpää."}
+    </div>`;
+    return;
+  }
+
+  try {
+    const itineraries = await window.DigitransitApi.planDoorToDoor({
+      fromLat: from.lat,
+      fromLon: from.lon,
+      toLat: to.lat,
+      toLon: to.lon,
+      mode: state.tripMode,
+      isoTime: buildTripIsoTime(),
+      first: 5,
+    });
+    state.tripResults = itineraries;
+    renderTripResults(itineraries);
+  } catch (err) {
+    els.tripResultsList.innerHTML = `<div class="dep-empty" style="padding:24px">
+      Reittihaku epäonnistui (${escapeHtml(err.message || "verkkovirhe")}). Tarkista verkkoyhteys tai Digitransit API-avain.
+    </div>`;
+  }
+}
+
+function legPillClass(mode) {
+  if (mode === "WALK") return " is-walk";
+  if (mode === "TRAM") return " is-tram";
+  if (mode === "RAIL") return " is-rail";
+  return "";
+}
+
+function legColorHex(mode) {
+  if (mode === "TRAM") return "#DA2128";
+  if (mode === "RAIL") return "#00A14B";
+  return state.effectiveTheme === "dark" ? "#f43f8e" : "#E6007E";
+}
+
+function formatTransferBadgeHtml(it) {
+  if (!it.transfers || it.transfers.length === 0) return "";
+  const worst =
+    it.transfers.find((t) => t.status === "risk") ||
+    it.transfers.find((t) => t.status === "tight") ||
+    it.transfers[0];
+  const icon = worst.status === "ok" ? "🟢" : worst.status === "tight" ? "🟡" : "🔴";
+  const label =
+    worst.status === "risk"
+      ? `Vaihto vaarassa (${worst.gapMin} min)`
+      : worst.status === "tight"
+      ? `Tiukka vaihto ${worst.gapMin} min`
+      : `Vaihto ${worst.gapMin} min`;
+  const countStr = it.transfers.length > 1 ? ` · ${it.transfers.length} vaihtoa` : "";
+  return `<span class="trip-transfer-pill ${worst.status}">${icon} ${escapeHtml(label)}${countStr}</span>`;
+}
+
+function renderTripResults(itineraries) {
+  if (!itineraries || itineraries.length === 0) {
+    els.tripResultsList.innerHTML = `<div class="dep-empty" style="padding:28px">
+      Reittejä ei löytynyt tälle välille valittuna aikana.
+    </div>`;
+    return;
+  }
+
+  els.tripResultsList.innerHTML = itineraries
+    .map((it, idx) => {
+      const chain = it.legs
+        .map((l) => {
+          if (l.mode === "WALK") {
+            return `<span class="trip-leg-pill is-walk">🚶 ${l.durationMin}m</span>`;
+          }
+          const emoji = l.mode === "TRAM" ? "🚊 " : l.mode === "RAIL" ? "🚆 " : "";
+          return `<span class="trip-leg-pill${legPillClass(l.mode)}">${emoji}${escapeHtml(l.routeShortName || l.mode)}</span>`;
+        })
+        .join(`<span class="trip-leg-arrow">›</span>`);
+
+      const firstTransit = it.legs.find((l) => l.mode !== "WALK");
+      const firstStopNote = firstTransit
+        ? `Pysäkiltä ${escapeHtml(firstTransit.from.name)} klo ${formatClockMs(firstTransit.startMs)}`
+        : "Pelkkä kävelyreitti";
+      const rtDot = it.hasRealtime ? `<span style="color:var(--live-green)">● </span>` : "";
+      const alertTag = it.alertsCount > 0 ? `<span class="route-alert-tag">⚠ ${it.alertsCount}</span>` : "";
+
+      return `<button class="trip-itinerary-card" data-it-idx="${idx}" type="button">
+        <div class="trip-it-top">
+          <div class="trip-it-times">${rtDot}${formatClockMs(it.startMs)} → ${formatClockMs(it.endMs)}${alertTag}</div>
+          <div class="trip-it-dur">${it.durationMin} min</div>
+        </div>
+        <div class="trip-leg-chain">${chain}</div>
+        <div class="trip-it-meta">
+          <span>🚶 ${formatDistance(it.walkMeters)}</span>
+          <span>${firstStopNote}</span>
+          ${formatTransferBadgeHtml(it)}
+        </div>
+      </button>`;
+    })
+    .join("");
+
+  els.tripResultsList.querySelectorAll("[data-it-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const it = itineraries[parseInt(btn.dataset.itIdx, 10)];
+      if (it) selectPlannedItinerary(it);
+    });
+  });
+}
+
+function clearTripMarkers() {
+  while (tripMarkers.length > 0) tripMarkers.pop().remove();
+}
+
+function clearPlannedTrip() {
+  state.activeTrip = null;
+  state.tripCardOpen = false;
+  clearTripMarkers();
+  els.tripActiveBanner.classList.add("hidden");
+  if (state.mapLoaded) {
+    map.getSource("trip-walk")?.setData(emptyFeatureCollection());
+    map.getSource("trip-transit")?.setData(emptyFeatureCollection());
+  }
+}
+
+function drawActiveTripOnMap(itinerary, fitBounds = true) {
+  clearTripMarkers();
+  if (!itinerary) return;
+
+  const walkFeatures = [];
+  const transitFeatures = [];
+  const allPts = [];
+
+  for (const leg of itinerary.legs) {
+    const coords =
+      leg.coords && leg.coords.length > 1
+        ? leg.coords
+        : leg.from.lon && leg.to.lon
+        ? [
+            [leg.from.lon, leg.from.lat],
+            [leg.to.lon, leg.to.lat],
+          ]
+        : [];
+    if (coords.length < 2) continue;
+    for (const c of coords) allPts.push(c);
+
+    if (leg.mode === "WALK") {
+      walkFeatures.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: coords },
+        properties: {},
+      });
+    } else {
+      transitFeatures.push({
+        type: "Feature",
+        geometry: { type: "LineString", coordinates: coords },
+        properties: { color: legColorHex(leg.mode) },
+      });
+    }
+  }
+
+  if (state.mapLoaded) {
+    map.getSource("trip-walk")?.setData({ type: "FeatureCollection", features: walkFeatures });
+    map.getSource("trip-transit")?.setData({ type: "FeatureCollection", features: transitFeatures });
+  }
+
+  const addPin = (lon, lat, cls, label) => {
+    if (typeof lon !== "number" || typeof lat !== "number") return;
+    const el = document.createElement("div");
+    el.className = `trip-pin-marker ${cls}`;
+    el.textContent = label;
+    const m = new maplibregl.Marker({ element: el, anchor: "center" }).setLngLat([lon, lat]).addTo(map);
+    tripMarkers.push(m);
+  };
+
+  const firstLeg = itinerary.legs[0];
+  const lastLeg = itinerary.legs[itinerary.legs.length - 1];
+  if (firstLeg) addPin(firstLeg.from.lon, firstLeg.from.lat, "from", "A");
+  if (lastLeg) addPin(lastLeg.to.lon, lastLeg.to.lat, "to", "B");
+  for (const tr of itinerary.transfers || []) {
+    const l = itinerary.legs[tr.afterLegIndex];
+    if (l) addPin(l.to.lon, l.to.lat, "transfer", "⇄");
+  }
+
+  if (fitBounds && allPts.length > 1) {
+    const bounds = new maplibregl.LngLatBounds(allPts[0], allPts[0]);
+    for (const p of allPts) bounds.extend(p);
+    map.fitBounds(bounds, { padding: 52, maxZoom: 15.5, duration: 600 });
+  }
+}
+
+function selectPlannedItinerary(itinerary) {
+  closeTripModal();
+  if (state.selectedRouteId) selectRoute(null, false);
+  state.activeTrip = itinerary;
+  drawActiveTripOnMap(itinerary, true);
+  els.tripActiveText.textContent = `🧭 ${formatClockMs(itinerary.startMs)} → ${formatClockMs(itinerary.endMs)} (${itinerary.durationMin} min)`;
+  els.tripActiveBanner.classList.remove("hidden");
+  openTripCard(itinerary);
+}
+
+function openTripCard(itinerary) {
+  if (!itinerary) return;
+  clearInterval(stopRefreshTimer);
+  updateWalkLineToStop(null);
+  state.selectedVehicleId = null;
+  state.selectedStopId = null;
+  state.tripCardOpen = true;
+  els.infoCardFavBtn.classList.add("hidden");
+  els.infoCardAlarmBtn.classList.add("hidden");
+  els.infoCardBoardBtn.classList.add("hidden");
+
+  els.infoCardTitle.textContent = `${formatClockMs(itinerary.startMs)} → ${formatClockMs(itinerary.endMs)} (${itinerary.durationMin} min)`;
+  els.infoCardSubtitle.textContent = `${state.tripOrigin?.label || "Lähtö"} → ${state.tripDest?.label || "Määränpää"} · 🚶 ${formatDistance(itinerary.walkMeters)}`;
+
+  const transferByAfterIdx = new Map();
+  for (const tr of itinerary.transfers || []) transferByAfterIdx.set(tr.afterLegIndex, tr);
+
+  let stepsHtml = `<div class="trip-step-list">`;
+  itinerary.legs.forEach((leg, i) => {
+    const delayStr =
+      leg.startDelayMin >= 2
+        ? ` <span style="color:#d97706">(+${leg.startDelayMin}m)</span>`
+        : leg.realTime
+        ? ` <span style="color:var(--live-green)">●</span>`
+        : "";
+
+    if (leg.mode === "WALK") {
+      stepsHtml += `<div class="trip-step-row">
+        <span class="trip-leg-pill is-walk">🚶</span>
+        <div class="trip-step-main">
+          <div class="trip-step-title">Kävele ${formatDistance(leg.distanceM)} (${leg.durationMin} min)</div>
+          <div class="trip-step-sub">→ ${escapeHtml(leg.to.name || "Määränpää")}</div>
+        </div>
+        <div class="trip-step-time">${formatClockMs(leg.startMs)}</div>
+      </div>`;
+    } else {
+      const emoji = leg.mode === "TRAM" ? "🚊 " : leg.mode === "RAIL" ? "🚆 " : "";
+      const canFocusRoute =
+        leg.mode !== "RAIL" &&
+        (state.routesById.has(leg.routeId) || state.routesByShortName.has(leg.routeShortName));
+      const matchedRouteId =
+        state.routesById.get(leg.routeId)?.id || state.routesByShortName.get(leg.routeShortName)?.id || "";
+      const alertLine = leg.alerts.length
+        ? `<div class="trip-step-sub" style="color:#d97706">⚠ ${escapeHtml(leg.alerts[0])}</div>`
+        : "";
+
+      stepsHtml += `<div class="trip-step-row">
+        <span class="trip-leg-pill${legPillClass(leg.mode)}">${emoji}${escapeHtml(leg.routeShortName || leg.mode)}</span>
+        <div class="trip-step-main">
+          <div class="trip-step-title">${escapeHtml(leg.from.name)} → ${escapeHtml(leg.to.name)}</div>
+          <div class="trip-step-sub">${leg.headsign ? `Suunta: ${escapeHtml(leg.headsign)} · ` : ""}${leg.durationMin} min${delayStr}</div>
+          ${alertLine}
+          ${
+            canFocusRoute
+              ? `<button class="trip-step-live-btn" data-jump-route="${escapeHtml(matchedRouteId)}" type="button">Seuraa linjaa ${escapeHtml(leg.routeShortName)} livenä</button>`
+              : ""
+          }
+        </div>
+        <div class="trip-step-time">${formatClockMs(leg.startMs)}<br/><span style="font-size:11px;color:var(--ink-muted)">${formatClockMs(leg.endMs)}</span></div>
+      </div>`;
+    }
+
+    const tr = transferByAfterIdx.get(i);
+    if (tr) {
+      const icon = tr.status === "ok" ? "🟢" : tr.status === "tight" ? "🟡" : "🔴";
+      const msg =
+        tr.status === "risk"
+          ? `Vaihto vaarassa pysäkillä ${tr.stopName}! (${tr.gapMin} min)`
+          : tr.status === "tight"
+          ? `Tiukka vaihto (${tr.gapMin} min) → Linja ${tr.nextRoute}`
+          : `Vaihto ${tr.gapMin} min pysäkillä ${tr.stopName} → Linja ${tr.nextRoute}`;
+      stepsHtml += `<div class="trip-transfer-row ${tr.status}">
+        <span>${icon} ${escapeHtml(msg)}</span>
+        <span>${tr.realtime ? "Live" : "Aikataulu"}</span>
+      </div>`;
+    }
+  });
+  stepsHtml += `</div>`;
+
+  els.infoCardBody.innerHTML = `
+    ${stepsHtml}
+    <div class="card-actions-row">
+      <button id="refreshTripLiveBtn" class="card-action-btn" type="button">↻ Päivitä live-vaihdot</button>
+      <button id="openTripAgainBtn" class="card-action-btn secondary" type="button">Muut reitit</button>
+      <button id="clearTripCardBtn" class="card-action-btn secondary" style="flex:0.65" type="button">Poista</button>
+    </div>
+  `;
+
+  els.infoCardBody.querySelectorAll("[data-jump-route]").forEach((btn) => {
+    btn.addEventListener("click", () => selectRoute(btn.dataset.jumpRoute, true));
+  });
+  document.getElementById("refreshTripLiveBtn")?.addEventListener("click", refreshActiveTripLive);
+  document.getElementById("openTripAgainBtn")?.addEventListener("click", openTripModal);
+  document.getElementById("clearTripCardBtn")?.addEventListener("click", () => {
+    clearPlannedTrip();
+    closeInfoCard();
+  });
+
+  els.infoCard.classList.remove("hidden");
+}
+
+async function refreshActiveTripLive() {
+  if (!state.tripOrigin || !state.tripDest) return;
+  showToast("Päivitetään live-vaihtoja…");
+  try {
+    const fresh = await window.DigitransitApi.planDoorToDoor({
+      fromLat: state.tripOrigin.lat,
+      fromLon: state.tripOrigin.lon,
+      toLat: state.tripDest.lat,
+      toLon: state.tripDest.lon,
+      mode: "now",
+      isoTime: new Date().toISOString(),
+      first: 4,
+    });
+    if (fresh.length > 0) {
+      state.tripResults = fresh;
+      const best = fresh[0];
+      state.activeTrip = best;
+      drawActiveTripOnMap(best, false);
+      els.tripActiveText.textContent = `🧭 ${formatClockMs(best.startMs)} → ${formatClockMs(best.endMs)} (${best.durationMin} min)`;
+      openTripCard(best);
+      if (best.worstTransferStatus === "risk") {
+        showToast("⚠ Vaihto tiukka myöhästymisen vuoksi — tarkista ehdotettu uusi yhteys!", 4500);
+      } else {
+        showToast("Live-ajat ja vaihdot päivitetty ✓");
+      }
+    }
+  } catch {
+    showToast("Live-päivitys epäonnistui");
+  }
+}
+
+// Section B Event Listeners
+els.alertsPillBtn.addEventListener("click", () => openAlertsModal());
+els.routeAlertStrip.addEventListener("click", () =>
+  openAlertsModal(state.selectedRouteDetails?.shortName || null)
+);
+els.drawerAlertsBtn.addEventListener("click", () => {
+  closeMenu();
+  openAlertsModal();
+});
+els.closeAlertsModalBtn.addEventListener("click", closeAlertsModal);
+
+els.saveApiKeyBtn.addEventListener("click", () => {
+  if (!window.DigitransitApi) return;
+  window.DigitransitApi.setApiKey(els.apiKeyInput.value);
+  showToast("Digitransit API-avain tallennettu ✓");
+  refreshCityAlerts();
+});
+
+els.openTripPlannerBtn.addEventListener("click", openTripModal);
+els.closeTripModalBtn.addEventListener("click", closeTripModal);
+els.tripSearchBtn.addEventListener("click", runTripSearch);
+
+els.tripFromInput.addEventListener("input", (e) => {
+  clearTimeout(tripSuggestTimer);
+  const val = e.target.value;
+  tripSuggestTimer = setTimeout(() => searchTripSuggestions("from", val), 240);
+});
+els.tripToInput.addEventListener("input", (e) => {
+  clearTimeout(tripSuggestTimer);
+  const val = e.target.value;
+  tripSuggestTimer = setTimeout(() => searchTripSuggestions("to", val), 240);
+});
+els.tripToInput.addEventListener("keydown", (e) => {
+  if (e.key === "Enter") {
+    e.preventDefault();
+    runTripSearch();
+  }
+});
+
+els.tripFromGpsBtn.addEventListener("click", () => {
+  locateUser(false, (ok) => {
+    if (ok && state.userPos) {
+      state.tripOrigin = {
+        label: "Oma GPS-sijainti",
+        lat: state.userPos[1],
+        lon: state.userPos[0],
+      };
+      els.tripFromInput.value = state.tripOrigin.label;
+      if (state.tripDest) runTripSearch();
+    }
+  });
+});
+
+els.tripSwapBtn.addEventListener("click", () => {
+  const tmpLoc = state.tripOrigin;
+  state.tripOrigin = state.tripDest;
+  state.tripDest = tmpLoc;
+  const tmpVal = els.tripFromInput.value;
+  els.tripFromInput.value = els.tripToInput.value;
+  els.tripToInput.value = tmpVal;
+  if (state.tripOrigin && state.tripDest) runTripSearch();
+});
+
+document.querySelectorAll(".trip-mode-btn").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.tripMode = btn.dataset.tripMode || "now";
+    document.querySelectorAll(".trip-mode-btn").forEach((b) =>
+      b.classList.toggle("active", b.dataset.tripMode === state.tripMode)
+    );
+    els.tripTimeInput.classList.toggle("hidden", state.tripMode === "now");
+  });
+});
+
+els.reopenTripCardBtn.addEventListener("click", () => {
+  if (state.activeTrip) openTripCard(state.activeTrip);
+});
+els.clearTripBtn.addEventListener("click", () => {
+  clearPlannedTrip();
+  if (state.tripCardOpen) closeInfoCard();
+  showToast("Suunniteltu reitti poistettu kartalta");
 });
 
 // Bootstrap

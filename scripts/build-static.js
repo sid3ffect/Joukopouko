@@ -18,6 +18,7 @@ const CITIES = [
     gtfsUrl: "https://tvv.fra1.digitaloceanspaces.com/225.zip",
     cacheFile: "225.zip",
     mqttTopic: "/gtfsrt/vp/Lappeenranta/#",
+    digitransitFeed: "Lappeenranta",
     center: [28.1887, 61.0587],
     zoom: 12.6,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, Yliopisto, Lavolankatu)...",
@@ -32,6 +33,7 @@ const CITIES = [
     gtfsUrl: "https://tvv.fra1.digitaloceanspaces.com/223.zip",
     cacheFile: "223.zip",
     mqttTopic: "/gtfsrt/vp/Lahti/#",
+    digitransitFeed: "Lahti",
     center: [25.6612, 60.9827],
     zoom: 12.4,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Kauppatori, Matkakeskus, Mukkula)...",
@@ -46,6 +48,7 @@ const CITIES = [
     gtfsUrl: "https://tvv.fra1.digitaloceanspaces.com/209.zip",
     cacheFile: "209.zip",
     mqttTopic: "/gtfsrt/vp/LINKKI/#",
+    digitransitFeed: "LINKKI",
     center: [25.7473, 62.2426],
     zoom: 12.5,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, Mattilanniemi, Keltinmäki)...",
@@ -60,6 +63,7 @@ const CITIES = [
     gtfsUrl: "https://data.itsfactory.fi/journeys/files/gtfs/latest/gtfs_tampere.zip",
     cacheFile: "tampere.zip",
     mqttTopic: "/gtfsrt/vp/tampere/#",
+    digitransitFeed: "tampere",
     center: [23.761, 61.4978],
     zoom: 12.4,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskustori, Hervanta, Sorin aukio)...",
@@ -74,6 +78,7 @@ const CITIES = [
     gtfsUrl: "https://tvv.fra1.digitaloceanspaces.com/229.zip",
     cacheFile: "229.zip",
     mqttTopic: "/gtfsrt/vp/OULU/#",
+    digitransitFeed: "OULU",
     center: [25.4719, 65.0121],
     zoom: 12.3,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Rotuaari, Yliopisto, Tuira)...",
@@ -88,6 +93,7 @@ const CITIES = [
     gtfsUrl: "https://tvv.fra1.digitaloceanspaces.com/221.zip",
     cacheFile: "221.zip",
     mqttTopic: "/gtfsrt/vp/Kuopio/#",
+    digitransitFeed: "Kuopio",
     center: [27.6782, 62.8924],
     zoom: 12.5,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, KYS, Petonen)...",
@@ -102,6 +108,7 @@ const CITIES = [
     gtfsUrl: "https://tvv.fra1.digitaloceanspaces.com/207.zip",
     cacheFile: "207.zip",
     mqttTopic: "/gtfsrt/vp/Joensuu/#",
+    digitransitFeed: "Joensuu",
     center: [29.7636, 62.601],
     zoom: 12.5,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, Rantakylä, Yliopisto)...",
@@ -116,6 +123,7 @@ const CITIES = [
     gtfsUrl: "https://tvv.fra1.digitaloceanspaces.com/219.zip",
     cacheFile: "219.zip",
     mqttTopic: "/gtfsrt/vp/Kouvola/#",
+    digitransitFeed: "Kouvola",
     center: [26.7042, 60.8679],
     zoom: 12.5,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Matkakeskus, Kuusankoski, Veturi)...",
@@ -130,6 +138,7 @@ const CITIES = [
     gtfsUrl: "https://tvv.fra1.digitaloceanspaces.com/217.zip",
     cacheFile: "217.zip",
     mqttTopic: "/gtfsrt/vp/Kotka/#",
+    digitransitFeed: "Kotka",
     center: [26.9458, 60.4664],
     zoom: 12.4,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Kotkansaari, Karhula, Mussalo)...",
@@ -144,6 +153,7 @@ const CITIES = [
     gtfsUrl: "https://tvv.fra1.digitaloceanspaces.com/227.zip",
     cacheFile: "227.zip",
     mqttTopic: "/gtfsrt/vp/Mikkeli/#",
+    digitransitFeed: "Mikkeli",
     center: [27.2721, 61.6887],
     zoom: 12.7,
     stopPlaceholder: "Kirjoita pysäkin nimi (esim. Hallitustori, Matkakeskus, Rantakylä)...",
@@ -351,6 +361,7 @@ async function buildCity(city, forceRefresh) {
     brandSubtitle: city.brandSubtitle,
     authorityName: city.authorityName,
     mqttTopic: city.mqttTopic,
+    digitransitFeed: city.digitransitFeed,
     center: city.center,
     zoom: city.zoom,
     stopPlaceholder: city.stopPlaceholder,
@@ -380,6 +391,7 @@ async function build() {
     .replace("./styles.css", `./styles.css?v=${buildId}`)
     .replace("./gtfs-rt-decoder.js", `./gtfs-rt-decoder.js?v=${buildId}`)
     .replace("./schedule-engine.js", `./schedule-engine.js?v=${buildId}`)
+    .replace("./digitransit.js", `./digitransit.js?v=${buildId}`)
     .replace("./app.js", `./app.js?v=${buildId}`);
   fs.writeFileSync(indexHtmlPath, indexHtml);
 

@@ -107,6 +107,16 @@
     2: "IN_TRANSIT_TO",
   };
 
+  const OCCUPANCY_STATUS_MAP = {
+    0: "EMPTY",
+    1: "MANY_SEATS_AVAILABLE",
+    2: "FEW_SEATS_AVAILABLE",
+    3: "STANDING_ROOM_ONLY",
+    4: "CRUSHED_STANDING_ROOM_ONLY",
+    5: "FULL",
+    6: "NOT_ACCEPTING_PASSENGERS",
+  };
+
   function decodeVehiclePosition(bytes, view, start, end) {
     const st = { pos: start, end };
     const vp = {};
@@ -131,6 +141,8 @@
         vp.timestamp = readVarint(bytes, st);
       } else if (field === 7 && wire === 2) {
         vp.stopId = readString(bytes, st);
+      } else if (field === 9 && wire === 0) {
+        vp.occupancyStatus = OCCUPANCY_STATUS_MAP[readVarint(bytes, st)] || null;
       } else {
         skipField(bytes, st, wire);
       }

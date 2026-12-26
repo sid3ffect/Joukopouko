@@ -84,14 +84,26 @@
         </button>
       </div>
       <div id="routeChipsStrip" class="route-chips-strip" aria-label="Linjan pikavalinnat"></div>
+      <button id="routeAlertStrip" class="route-alert-strip hidden" type="button" title="Avaa häiriötiedotteet"></button>
     </div>
 
     <!-- Fullscreen Map -->
     <main class="map-wrap">
       <div id="map"></div>
 
-      <!-- Active Alarm / Follow Status Stack (bottom-left) -->
+      <!-- Top-left Compact Service Alerts Pill (#9) -->
+      <button id="alertsPillBtn" class="alerts-pill-btn hidden" type="button" title="Näytä kaupungin häiriötiedotteet">
+        <span aria-hidden="true">⚠</span>
+        <span id="alertsPillText">0 häiriötä</span>
+      </button>
+
+      <!-- Active Alarm / Trip / Follow Status Stack (bottom-left) -->
       <div class="map-status-stack">
+        <div id="tripActiveBanner" class="trip-active-banner hidden" role="status">
+          <span id="tripActiveText">🧭 Reitti kartalla</span>
+          <button id="reopenTripCardBtn" class="follow-stop-btn" type="button">Ohje</button>
+          <button id="clearTripBtn" class="follow-stop-btn" type="button">Poista</button>
+        </div>
         <div id="alarmBanner" class="alarm-banner hidden" role="status">
           <span id="alarmBannerText">🔔 Hälytys päällä</span>
           <button id="cancelAlarmBtn" class="follow-stop-btn" type="button">Poista</button>
@@ -153,9 +165,14 @@
       </div>
     </main>
 
-    <!-- Bottom Magenta CTA Bar ("Valitse linja") -->
+    <!-- Bottom CTA Bar ("Valitse linja" + "Reittihaku") -->
     <footer class="bottom-bar">
-      <button id="selectRouteBtn" class="primary-cta">Valitse linja</button>
+      <div class="bottom-bar-inner">
+        <button id="selectRouteBtn" class="primary-cta">Valitse linja</button>
+        <button id="openTripPlannerBtn" class="secondary-cta" type="button" title="Ovelta ovelle -reittihaku ja vaihdot">
+          <span aria-hidden="true">🧭</span> Reittihaku
+        </button>
+      </div>
     </footer>
 
     <!-- App Menu Drawer (10 Cities + VR Trains + Theme + PWA Guide) -->
@@ -177,10 +194,14 @@
           <h2 id="menuTitle" class="drawer-section-title">Valitse kaupunki (10)</h2>
           <div id="cityList" class="city-list"></div>
 
-          <h3 class="drawer-section-title drawer-section-gap">Lisäkerrokset</h3>
+          <h3 class="drawer-section-title drawer-section-gap">Lisäkerrokset & tiedotteet</h3>
           <button id="toggleTrainsBtn" class="drawer-toggle-row" type="button" aria-pressed="false">
             <span class="drawer-toggle-label">🚆 Näytä VR-junat kartalla</span>
             <span id="toggleTrainsPill" class="toggle-switch-pill">Pois</span>
+          </button>
+          <button id="drawerAlertsBtn" class="drawer-toggle-row drawer-gap-sm" type="button">
+            <span class="drawer-toggle-label">⚠ Häiriö- ja poikkeustiedotteet</span>
+            <span id="drawerAlertsBadge" class="toggle-switch-pill">0</span>
           </button>
 
           <h3 class="drawer-section-title drawer-section-gap">Teema</h3>
@@ -195,6 +216,17 @@
             <div class="pwa-install-content">
               <p><strong>iPhone (Safari):</strong> Napauta alhaalta <em>Jaa</em>-painiketta → <em>Lisää Koti-valikkoon</em>.</p>
               <p><strong>Android (Chrome):</strong> Napauta valikkoa <code>⋮</code> → <em>Lisää aloitusnäyttöön</em> / <em>Asenna sovellus</em>.</p>
+            </div>
+          </details>
+
+          <details class="pwa-install-box">
+            <summary class="pwa-install-summary">🔑 Digitransit API-asetukset</summary>
+            <div class="pwa-install-content">
+              <p>Häiriötiedotteet ja reittihaku käyttävät Digitransit v2 -rajapintaa. Voit halutessasi vaihtaa oman API-avaimen:</p>
+              <div class="api-key-row">
+                <input id="apiKeyInput" type="text" class="api-key-input" placeholder="Digitransit subscription key" autocomplete="off" />
+                <button id="saveApiKeyBtn" class="api-key-save-btn" type="button">Tallenna</button>
+              </div>
             </div>
           </details>
 
@@ -339,6 +371,67 @@
       <div id="boardRows" class="board-rows"></div>
     </div>
 
+    <!-- Service Alerts Modal (#9) -->
+    <div id="alertsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="alertsModalTitle">
+      <div class="modal-header">
+        <span class="modal-brand">Jouko</span>
+        <h2 id="alertsModalTitle" class="modal-title">Häiriötiedotteet</h2>
+        <button id="closeAlertsModalBtn" class="icon-btn" aria-label="Sulje">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div id="alertsModalMeta" class="alerts-modal-meta">Ladataan häiriötiedotteita…</div>
+      <div id="alertsList" class="modal-list"></div>
+    </div>
+
+    <!-- Door-to-Door Trip Planner Modal (#10) -->
+    <div id="tripModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tripModalTitle">
+      <div class="modal-header">
+        <span class="modal-brand">Jouko</span>
+        <h2 id="tripModalTitle" class="modal-title">Reittihaku</h2>
+        <button id="closeTripModalBtn" class="icon-btn" aria-label="Sulje">
+          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+            <line x1="18" y1="6" x2="6" y2="18" />
+            <line x1="6" y1="6" x2="18" y2="18" />
+          </svg>
+        </button>
+      </div>
+      <div class="trip-form">
+        <div class="trip-inputs-grid">
+          <div class="trip-input-fields">
+            <div class="trip-input-row">
+              <span class="trip-dot from" aria-hidden="true"></span>
+              <input id="tripFromInput" type="search" class="trip-input" placeholder="Mistä? (osoite, pysäkki tai GPS)" autocomplete="off" />
+              <button id="tripFromGpsBtn" class="trip-mini-btn" type="button" title="Käytä nykyistä GPS-sijaintia">📍</button>
+            </div>
+            <div class="trip-input-row">
+              <span class="trip-dot to" aria-hidden="true"></span>
+              <input id="tripToInput" type="search" class="trip-input" placeholder="Minne? (esim. Keskusta, Yliopisto, Sairaala)" autocomplete="off" />
+            </div>
+          </div>
+          <button id="tripSwapBtn" class="trip-swap-btn" type="button" aria-label="Vaihda lähtöpaikka ja määränpää" title="Käännä suunta">⇅</button>
+        </div>
+
+        <div id="tripQuickPlaces" class="trip-quick-places hidden"></div>
+
+        <div class="trip-time-bar">
+          <div class="trip-mode-seg" role="radiogroup" aria-label="Aikavalinta">
+            <button class="trip-mode-btn active" data-trip-mode="now" type="button">Nyt</button>
+            <button class="trip-mode-btn" data-trip-mode="depart" type="button">Lähtö</button>
+            <button class="trip-mode-btn" data-trip-mode="arrive" type="button">Perillä</button>
+          </div>
+          <input id="tripTimeInput" type="time" class="trip-time-input hidden" aria-label="Kellonaika" />
+          <button id="tripSearchBtn" class="trip-go-btn" type="button">Hae</button>
+        </div>
+      </div>
+
+      <div id="tripSuggestList" class="trip-suggest-list hidden"></div>
+      <div id="tripResultsList" class="modal-list"></div>
+    </div>
+
     <!-- Toast Notification -->
     <div id="toast" class="toast hidden"></div>
   </div>
@@ -347,6 +440,7 @@
   <script src="./vendor/mqtt.min.js"></script>
   <script src="./gtfs-rt-decoder.js"></script>
   <script src="./schedule-engine.js"></script>
+  <script src="./digitransit.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
