@@ -70,7 +70,8 @@
   /* Safe Areas & Dynamic Layout Vars */
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
-  --dock-height: 60px;
+  --dock-safe-bottom: max(6px, calc(var(--safe-bottom) - 16px));
+  --dock-height: 52px;
   --panel-width: 392px;
   --panel-header-h: 140px;
   --sheet-lift: 0px;
@@ -126,19 +127,20 @@
 }
 
 html,
-body,
-#app {
+body {
   margin: 0;
   padding: 0;
   width: 100%;
   height: 100%;
+  height: 100dvh;
+  height: -webkit-fill-available;
   overflow: hidden;
   font-family: var(--font-body);
   font-size: 14px;
   font-weight: 400;
   line-height: 1.45;
   color: var(--ink-primary);
-  background: var(--bg-canvas);
+  background: var(--bg-surface);
   -webkit-font-smoothing: antialiased;
 }
 
@@ -559,11 +561,14 @@ button.line-badge:hover {
    ========================================================================== */
 
 #app {
+  position: fixed;
+  inset: 0;
   display: flex;
   flex-direction: column;
-  position: relative;
   width: 100%;
   height: 100%;
+  overflow: hidden;
+  background: var(--bg-canvas);
 }
 
 .map-wrap {
@@ -1032,8 +1037,8 @@ button.status-pill {
   grid-template-columns: repeat(3, 1fr);
   background: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
-  padding: var(--sp-1) var(--sp-2) calc(var(--sp-1) + var(--safe-bottom));
-  min-height: calc(var(--dock-height) + var(--safe-bottom));
+  padding: 4px var(--sp-2) var(--dock-safe-bottom);
+  min-height: calc(var(--dock-height) + var(--dock-safe-bottom));
   z-index: 620;
   flex-shrink: 0;
 }
@@ -1043,13 +1048,14 @@ button.status-pill {
   border: none;
   background: transparent;
   color: var(--ink-secondary);
-  min-height: 48px;
+  min-height: 44px;
+  padding: 2px 0;
   border-radius: var(--r-sm);
   display: flex;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 3px;
+  gap: 2px;
   font-size: 11px;
   font-weight: 600;
   letter-spacing: 0.01em;
@@ -1104,7 +1110,7 @@ button.status-pill {
   position: fixed;
   left: 0;
   right: 0;
-  bottom: calc(var(--dock-height) + var(--safe-bottom));
+  bottom: calc(var(--dock-height) + var(--dock-safe-bottom));
   height: min(80vh, 660px);
   background: var(--bg-surface);
   border-top: 1px solid var(--border-subtle);
@@ -3054,7 +3060,7 @@ button.status-pill {
 .toast {
   position: fixed;
   left: 50%;
-  bottom: calc(var(--dock-height) + var(--safe-bottom) + var(--sp-4));
+  bottom: calc(var(--dock-height) + var(--dock-safe-bottom) + var(--sp-4));
   transform: translateX(-50%);
   z-index: 980;
   background: #0F172A;
