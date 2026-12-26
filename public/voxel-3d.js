@@ -1,16 +1,40 @@
 // On-demand 3D Voxel Vehicle & 3D Buildings controller for Repa MapLibre GL map.
-// Dynamically imports Three.js ONLY when the user activates "3D-seuranta" (zero initial load cost!).
+// Features GTFS road-polyline map-matching (snaps bus to real road, never inside buildings!),
+// constant-velocity dead-reckoning, anti-jitter filtering, and cinema-gimbal 60fps camera smoothing.
 (function (root) {
   const THREE_CDN = "https://unpkg.com/three@0.169.0/build/three.module.js";
   const BUILDINGS_LAYER_ID = "repa-3d-buildings";
   const VEHICLE_LAYER_ID = "repa-3d-voxel-bus";
+  const MAX_SNAP_DIST_M = 75;
 
   let threePromise = null;
   function loadThree() {
-    if (!threePromise) {
-      threePromise = import(THREE_CDN);
-    }
+    if (!threePromise) threePromise = import(THREE_CDN);
     return threePromise;
+  }
+
+  function haversineM(lat1, lon1, lat2, lon2) {
+    const R = 6371000;
+    const toRad = (d) => (d * Math.PI) / 180;
+    const dLat = toRad(lat2 - lat1);
+    const dLon = toRad(lon2 - lon1);
+    const a =
+      Math.sin(dLat / 2) ** 2 +
+      Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+    return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+  }
+
+  function calcBearing(lat1, lon1, lat2, lon2) {
+    const toRad = (d) => (d * Math.PI) / 180;
+    const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+    const x =
+      Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+      Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+    return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+  }
+
+  function angleDiffDeg(a, b) {
+    return Math.abs(((b - a + 540) % 360) - 180);
   }
 
   function lerpAngle(a, b, t) {
@@ -23,6 +47,135 @@
     const dLat = (meters * Math.cos(rad)) / 111320;
     const dLon = (meters * Math.sin(rad)) / (111320 * Math.max(0.2, Math.cos((lat * Math.PI) / 180)));
     return [lon + dLon, lat + dLat];
+  }
+
+  // Convert GTFS [[lat, lon], ...] into cumulative-distance polyline [{ lon, lat, dist }]
+  function buildPolyline(shapeLatLon) {
+    if (!Array.isArray(shapeLatLon) || shapeLatLon.length < 2) return null;
+    const pts = [];
+    let total = 0;
+    for (let i = 0; i < shapeLatLon.length; i++) {
+      const lat = shapeLatLon[i][0];
+      const lon = shapeLatLon[i][1];
+      if (typeof lat !== "number" || typeof lon !== "number") continue;
+      if (pts.length > 0) {
+        const seg = haversineM(pts[pts.length - 1].lat, pts[pts.length - 1].lon, lat, lon);
+        if (seg < 0.25) continue;
+        total += seg;
+      }
+      pts.push({ lon, lat, dist: total });
+    }
+    return pts.length >= 2 ? { pts, totalLength: total } : null;
+  }
+
+  // Sample exact [lon, lat] at distance d along polyline
+  function samplePointRaw(poly, distM) {
+    const pts = poly.pts;
+    const d = Math.max(0, Math.min(poly.totalLength, distM));
+    let lo = 0;
+    let hi = pts.length - 2;
+    while (lo < hi) {
+      const mid = (lo + hi) >>> 1;
+      if (pts[mid + 1].dist < d) lo = mid + 1;
+      else hi = mid;
+    }
+    const a = pts[lo];
+    const b = pts[lo + 1];
+    const seg = Math.max(0.001, b.dist - a.dist);
+    const t = Math.max(0, Math.min(1, (d - a.dist) / seg));
+    return {
+      lon: a.lon + (b.lon - a.lon) * t,
+      lat: a.lat + (b.lat - a.lat) * t,
+    };
+  }
+
+  // Sample [lon, lat] + smooth tangent road bearing (avoids sharp vertex snaps)
+  function sampleAlongPolyline(poly, distM) {
+    const p = samplePointRaw(poly, distM);
+    const back = samplePointRaw(poly, Math.max(0, distM - 5));
+    const ahead = samplePointRaw(poly, Math.min(poly.totalLength, distM + 9));
+    const bearing = calcBearing(back.lat, back.lon, ahead.lat, ahead.lon);
+    return { lon: p.lon, lat: p.lat, bearing };
+  }
+
+  // Project raw GPS [lon, lat] onto nearest road segment with heading & forward continuity preference
+  function projectOntoPolyline(poly, lon, lat, hintDistM, gpsBearing) {
+    const pts = poly.pts;
+    const cosLat = Math.max(0.2, Math.cos((lat * Math.PI) / 180));
+    const mPerDegLat = 111320;
+    const mPerDegLon = 111320 * cosLat;
+
+    let best = null;
+    let bestScore = Infinity;
+
+    for (let i = 0; i < pts.length - 1; i++) {
+      const a = pts[i];
+      const b = pts[i + 1];
+      const ax = (a.lon - lon) * mPerDegLon;
+      const ay = (a.lat - lat) * mPerDegLat;
+      const bx = (b.lon - lon) * mPerDegLon;
+      const by = (b.lat - lat) * mPerDegLat;
+      const dx = bx - ax;
+      const dy = by - ay;
+      const lenSq = dx * dx + dy * dy;
+      const t = lenSq > 1e-6 ? Math.max(0, Math.min(1, -(ax * dx + ay * dy) / lenSq)) : 0;
+      const px = ax + dx * t;
+      const py = ay + dy * t;
+      const perpDistM = Math.hypot(px, py);
+
+      const segDistM = a.dist + (b.dist - a.dist) * t;
+      let score = perpDistM;
+
+      // Prefer matching travel direction on divided two-way avenues
+      if (typeof gpsBearing === "number") {
+        const segBearing = calcBearing(a.lat, a.lon, b.lat, b.lon);
+        const diff = angleDiffDeg(gpsBearing, segBearing);
+        if (diff > 105) score += 45;
+        else if (diff > 65) score += 15;
+      }
+
+      // Continuity preference along the route (prevents loop-crossing jumps)
+      if (typeof hintDistM === "number") {
+        const delta = segDistM - hintDistM;
+        if (delta < -25) score += Math.min(80, Math.abs(delta) * 0.4);
+        else if (delta > 220) score += Math.min(80, (delta - 220) * 0.25);
+      }
+
+      if (score < bestScore) {
+        bestScore = score;
+        best = {
+          distM: segDistM,
+          perpDistM,
+          score,
+          lon: a.lon + (b.lon - a.lon) * t,
+          lat: a.lat + (b.lat - a.lat) * t,
+          roadBearing: calcBearing(a.lat, a.lon, b.lat, b.lon),
+        };
+      }
+    }
+    return best;
+  }
+
+  function pickBestDirectionPoly(directions, preferredDirId, lon, lat, gpsBearing) {
+    if (!Array.isArray(directions) || directions.length === 0) return null;
+    let bestPoly = null;
+    let bestScore = Infinity;
+
+    for (const dir of directions) {
+      const poly = buildPolyline(dir.shape);
+      if (!poly) continue;
+      const proj = projectOntoPolyline(poly, lon, lat, null, gpsBearing);
+      if (!proj) continue;
+      let s = proj.score;
+      if (preferredDirId !== undefined && preferredDirId !== null && dir.directionId === preferredDirId) {
+        s -= 12; // Small preference for GTFS directionId match
+      }
+      if (s < bestScore) {
+        bestScore = s;
+        bestPoly = poly;
+      }
+    }
+    return bestPoly;
   }
 
   function createNumberTexture(THREE, text, bgHex, fgHex) {
@@ -68,7 +221,7 @@
     const matShadow = new THREE.MeshBasicMaterial({
       color: 0x000000,
       transparent: true,
-      opacity: isDark ? 0.5 : 0.28,
+      opacity: isDark ? 0.45 : 0.25,
     });
 
     const addWheelPair = (zPos, width) => {
@@ -92,9 +245,9 @@
         depthWrite: false,
       });
       for (const sx of [-0.75, 0.75]) {
-        const cone = new THREE.Mesh(new THREE.ConeGeometry(1.4, 7.5, 6), beamMat);
+        const cone = new THREE.Mesh(new THREE.ConeGeometry(1.3, 7.0, 6), beamMat);
         cone.rotation.x = Math.PI / 2;
-        cone.position.set(sx, 0.7, frontZ - 3.9);
+        cone.position.set(sx, 0.7, frontZ - 3.6);
         rootGroup.add(cone);
       }
     };
@@ -162,7 +315,6 @@
       addWheelPair(6.6, 2.75);
       addHeadlightBeams(-10.0);
     } else {
-      // Repa Fjord-Blue City Bus
       const matBody = new THREE.MeshLambertMaterial({ color: 0x0f4c81 });
       const matStripe = new THREE.MeshLambertMaterial({ color: 0x7dd3fc });
       const matRoof = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
@@ -208,14 +360,24 @@
       this.mode = "BUS";
       this.routeShortName = "";
       this.speedKmh = 0;
+      this.smoothSpeedMs = 0;
 
-      // Smoothed real-time GPS state
+      // Road-snapping polyline state (keeps bus strictly on real street!)
+      this.routePoly = null;
+      this.snappedToRoad = false;
+      this.routeDistM = 0;
+      this.gpsRouteDistM = 0;
+      this.gpsReceivedTs = 0;
+
+      // Smoothed geographic state & cinema-gimbal camera state
       this.curLon = 0;
       this.curLat = 0;
       this.targetLon = 0;
       this.targetLat = 0;
       this.curBearing = 0;
       this.targetBearing = 0;
+      this.camLon = 0;
+      this.camLat = 0;
       this.smoothCamBearing = 0;
       this.wheelAngle = 0;
       this.rafId = null;
@@ -229,7 +391,7 @@
       this.customLayer = null;
     }
 
-    async start(v, isDark) {
+    async start(v, isDark, routeDirections = null) {
       this.isDark = Boolean(isDark);
       this.THREE = await loadThree();
       this.active = true;
@@ -238,45 +400,112 @@
       this.mode = v.mode || "BUS";
       this.routeShortName = v.routeShortName || "?";
       this.speedKmh = v.speedKmh || 0;
-      this.curLon = this.targetLon = v.lon;
-      this.curLat = this.targetLat = v.lat;
-      const b = typeof v.bearing === "number" ? v.bearing : 0;
-      this.curBearing = this.targetBearing = this.smoothCamBearing = b;
+      this.smoothSpeedMs = this.speedKmh / 3.6;
+      this.gpsReceivedTs = performance.now();
+
+      // Match vehicle to exact GTFS road polyline if available
+      this.routePoly = pickBestDirectionPoly(
+        routeDirections,
+        v.directionId,
+        v.lon,
+        v.lat,
+        v.bearing
+      );
+      this.snappedToRoad = false;
+
+      if (this.routePoly) {
+        const proj = projectOntoPolyline(this.routePoly, v.lon, v.lat, null, v.bearing);
+        if (proj && proj.perpDistM <= MAX_SNAP_DIST_M) {
+          this.snappedToRoad = true;
+          this.routeDistM = this.gpsRouteDistM = proj.distM;
+          const sampled = sampleAlongPolyline(this.routePoly, this.routeDistM);
+          this.curLon = this.targetLon = sampled.lon;
+          this.curLat = this.targetLat = sampled.lat;
+          this.curBearing = this.targetBearing = this.smoothCamBearing = sampled.bearing;
+        }
+      }
+
+      if (!this.snappedToRoad) {
+        this.curLon = this.targetLon = v.lon;
+        this.curLat = this.targetLat = v.lat;
+        const b = typeof v.bearing === "number" ? v.bearing : 0;
+        this.curBearing = this.targetBearing = this.smoothCamBearing = b;
+      }
+
+      const initLead = this.getCameraTargetPoint();
+      this.camLon = initLead[0];
+      this.camLat = initLead[1];
 
       this.enableMap3DControls(true);
       this.attachLayers();
 
-      const lead = offsetLngLat(this.curLon, this.curLat, this.smoothCamBearing, 20);
       this.map.easeTo({
-        center: lead,
-        zoom: 17.4,
-        pitch: 65,
+        center: [this.camLon, this.camLat],
+        zoom: 17.1,
+        pitch: 58,
         bearing: this.smoothCamBearing,
-        duration: 700,
+        duration: 650,
       });
 
       this.lastTs = performance.now();
       this.startLoop();
     }
 
+    setRouteDirections(directions, v) {
+      if (!this.active || !v) return;
+      const poly = pickBestDirectionPoly(directions, v.directionId, v.lon, v.lat, v.bearing);
+      if (!poly) return;
+      this.routePoly = poly;
+      const proj = projectOntoPolyline(this.routePoly, v.lon, v.lat, null, v.bearing);
+      if (proj && proj.perpDistM <= MAX_SNAP_DIST_M) {
+        this.snappedToRoad = true;
+        this.routeDistM = this.gpsRouteDistM = proj.distM;
+        this.gpsReceivedTs = performance.now();
+      }
+    }
+
     updateVehicle(v) {
       if (!this.active || !v || v.vehicleId !== this.vehicleId) return;
-      const distDeg = Math.hypot(v.lon - this.curLon, v.lat - this.curLat);
-      if (distDeg > 0.015) {
-        this.curLon = this.targetLon = v.lon;
-        this.curLat = this.targetLat = v.lat;
-      } else {
-        this.targetLon = v.lon;
-        this.targetLat = v.lat;
-      }
-      if (typeof v.bearing === "number") {
-        this.targetBearing = v.bearing;
-      } else if (distDeg > 0.00004) {
-        const dy = v.lat - this.curLat;
-        const dx = (v.lon - this.curLon) * Math.cos((v.lat * Math.PI) / 180);
-        this.targetBearing = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
-      }
       this.speedKmh = v.speedKmh || 0;
+      this.gpsReceivedTs = performance.now();
+
+      if (this.routePoly) {
+        const proj = projectOntoPolyline(
+          this.routePoly,
+          v.lon,
+          v.lat,
+          this.snappedToRoad ? this.routeDistM : null,
+          v.bearing
+        );
+        if (proj && proj.perpDistM <= MAX_SNAP_DIST_M) {
+          if (!this.snappedToRoad) {
+            this.routeDistM = proj.distM;
+          }
+          this.snappedToRoad = true;
+          this.gpsRouteDistM = proj.distM;
+        } else {
+          this.snappedToRoad = false;
+        }
+      }
+
+      if (!this.snappedToRoad) {
+        const distDeg = Math.hypot(v.lon - this.curLon, v.lat - this.curLat);
+        if (distDeg > 0.015) {
+          this.curLon = this.targetLon = v.lon;
+          this.curLat = this.targetLat = v.lat;
+        } else {
+          this.targetLon = v.lon;
+          this.targetLat = v.lat;
+        }
+        if (typeof v.bearing === "number") {
+          this.targetBearing = v.bearing;
+        } else if (distDeg > 0.00004) {
+          const dy = v.lat - this.curLat;
+          const dx = (v.lon - this.curLon) * Math.cos((v.lat * Math.PI) / 180);
+          this.targetBearing = ((Math.atan2(dx, dy) * 180) / Math.PI + 360) % 360;
+        }
+      }
+
       if (v.mode !== this.mode || v.routeShortName !== this.routeShortName) {
         this.mode = v.mode || "BUS";
         this.routeShortName = v.routeShortName || "?";
@@ -284,18 +513,28 @@
       }
     }
 
+    getCameraTargetPoint() {
+      if (this.camMode === "chase") {
+        if (this.snappedToRoad && this.routePoly) {
+          const ahead = samplePointRaw(this.routePoly, this.routeDistM + 16);
+          return [ahead.lon, ahead.lat];
+        }
+        return offsetLngLat(this.curLon, this.curLat, this.smoothCamBearing, 16);
+      }
+      return [this.curLon, this.curLat];
+    }
+
     setCamMode(mode) {
       this.camMode = mode;
       if (this.active && (mode === "chase" || mode === "iso")) {
-        const lead =
-          mode === "chase"
-            ? offsetLngLat(this.curLon, this.curLat, this.smoothCamBearing, 20)
-            : [this.curLon, this.curLat];
+        const target = this.getCameraTargetPoint();
+        this.camLon = target[0];
+        this.camLat = target[1];
         this.map.easeTo({
-          center: lead,
+          center: target,
           bearing: mode === "iso" ? (this.smoothCamBearing + 35) % 360 : this.smoothCamBearing,
-          pitch: mode === "iso" ? 56 : 65,
-          zoom: mode === "iso" ? 16.9 : 17.4,
+          pitch: mode === "iso" ? 54 : 58,
+          zoom: mode === "iso" ? 16.8 : 17.1,
           duration: 450,
         });
       }
@@ -324,7 +563,7 @@
           this.map.touchPitch?.disable();
         }
       } catch {
-        // Ignore handler differences
+        // Ignore
       }
     }
 
@@ -342,7 +581,7 @@
       const map = this.map;
       const isDark = this.isDark;
 
-      // 1. Real 3D extruded buildings from OpenFreeMap openmaptiles
+      // Real 3D extruded buildings (slightly translucent so narrow streets remain clearly readable!)
       if (map.getSource("openmaptiles") && !map.getLayer(BUILDINGS_LAYER_ID)) {
         const layers = map.getStyle()?.layers || [];
         let labelLayerId;
@@ -366,17 +605,16 @@
                   : ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 10], 0, "#E2E8F0", 16, "#CBD5E1", 35, "#94A3B8"],
                 "fill-extrusion-height": ["coalesce", ["get", "render_height"], 9],
                 "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
-                "fill-extrusion-opacity": isDark ? 0.88 : 0.82,
+                "fill-extrusion-opacity": isDark ? 0.78 : 0.72,
               },
             },
             labelLayerId
           );
         } catch {
-          // Ignore if style lacks building layer
+          // Ignore
         }
       }
 
-      // 2. Three.js 3D Voxel Vehicle custom WebGL layer
       if (!map.getLayer(VEHICLE_LAYER_ID)) {
         const THREE = this.THREE;
         const self = this;
@@ -416,11 +654,13 @@
             for (const w of self.meshObj.wheels || []) {
               w.rotation.x = self.wheelAngle;
             }
-            const bounce = self.speedKmh > 1 ? Math.sin(performance.now() * 0.018) * 0.06 : 0;
+            const bounce =
+              self.smoothSpeedMs > 0.5 ? Math.sin(performance.now() * 0.016) * 0.045 : 0;
             self.meshObj.root.position.y = bounce;
 
             const merc = root.maplibregl.MercatorCoordinate.fromLngLat([self.curLon, self.curLat], 0);
-            const s = merc.meterInMercatorCoordinateUnits() * 1.85;
+            // Realistic lane-fitting 1.35x scale so bus never clips into narrow roadside buildings
+            const s = merc.meterInMercatorCoordinateUnits() * 1.35;
             const bearingRad = (self.curBearing * Math.PI) / 180;
 
             const rotX = new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(1, 0, 0), Math.PI / 2);
@@ -459,34 +699,91 @@
           this.rafId = null;
           return;
         }
-        const dt = Math.min(0.1, (now - this.lastTs) / 1000);
+        const dt = Math.min(0.06, Math.max(0.001, (now - this.lastTs) / 1000));
         this.lastTs = now;
 
-        // Smooth real-time GPS interpolation
-        const posLerp = Math.min(1, dt * 3.2);
-        this.curLon += (this.targetLon - this.curLon) * posLerp;
-        this.curLat += (this.targetLat - this.curLat) * posLerp;
-        this.curBearing = lerpAngle(this.curBearing, this.targetBearing, Math.min(1, dt * 4.5));
-        this.smoothCamBearing = lerpAngle(this.smoothCamBearing, this.curBearing, Math.min(1, dt * 2.0));
+        // Smooth vehicle speed (m/s)
+        const targetSpeedMs = this.speedKmh / 3.6;
+        this.smoothSpeedMs += (targetSpeedMs - this.smoothSpeedMs) * (1 - Math.exp(-dt * 2.5));
 
-        if (this.speedKmh > 0.5) {
-          this.wheelAngle -= (this.speedKmh / 3.6) * dt * 0.9;
+        if (this.snappedToRoad && this.routePoly) {
+          // Constant-velocity dead-reckoning strictly along the GTFS road polyline!
+          const sinceGpsSec = Math.min(3.5, Math.max(0, (now - this.gpsReceivedTs) / 1000));
+          const predictedDistM = Math.min(
+            this.routePoly.totalLength,
+            this.gpsRouteDistM + this.smoothSpeedMs * sinceGpsSec
+          );
+          const errorM = predictedDistM - this.routeDistM;
+
+          if (Math.abs(errorM) > 140) {
+            this.routeDistM = predictedDistM;
+          } else if (errorM < -12) {
+            // Genuine backward correction (e.g. loop reset)
+            this.routeDistM += errorM * (1 - Math.exp(-dt * 2.0));
+          } else {
+            // Smooth forward glide: never reverse on tiny negative GPS noise while moving!
+            const correctionSpeed = Math.max(-0.5, Math.min(8, errorM * 0.85));
+            const effectiveSpeed = Math.max(0, this.smoothSpeedMs * 0.82 + correctionSpeed);
+            this.routeDistM = Math.min(
+              this.routePoly.totalLength,
+              this.routeDistM + effectiveSpeed * dt
+            );
+          }
+
+          const roadSample = sampleAlongPolyline(this.routePoly, this.routeDistM);
+          this.curLon = roadSample.lon;
+          this.curLat = roadSample.lat;
+          this.curBearing = lerpAngle(this.curBearing, roadSample.bearing, 1 - Math.exp(-dt * 5.0));
+
+          // Camera looks 28m smoothly ahead along the road curve (zero GPS heading jitter!)
+          const camAheadSample = sampleAlongPolyline(
+            this.routePoly,
+            Math.min(this.routePoly.totalLength, this.routeDistM + 28)
+          );
+          this.smoothCamBearing = lerpAngle(
+            this.smoothCamBearing,
+            camAheadSample.bearing,
+            1 - Math.exp(-dt * 1.4)
+          );
+        } else {
+          // Fallback dead-reckoning when route shape unavailable (e.g. VR trains or large detour)
+          const sinceGpsSec = Math.min(3.0, Math.max(0, (now - this.gpsReceivedTs) / 1000));
+          const pred = offsetLngLat(
+            this.targetLon,
+            this.targetLat,
+            this.targetBearing,
+            this.smoothSpeedMs * sinceGpsSec
+          );
+          const posAlpha = 1 - Math.exp(-dt * 2.2);
+          this.curLon += (pred[0] - this.curLon) * posAlpha;
+          this.curLat += (pred[1] - this.curLat) * posAlpha;
+          this.curBearing = lerpAngle(this.curBearing, this.targetBearing, 1 - Math.exp(-dt * 3.0));
+          this.smoothCamBearing = lerpAngle(
+            this.smoothCamBearing,
+            this.curBearing,
+            1 - Math.exp(-dt * 1.2)
+          );
         }
 
-        if (this.camMode === "chase") {
-          const lead = offsetLngLat(this.curLon, this.curLat, this.smoothCamBearing, 20);
+        if (this.smoothSpeedMs > 0.3) {
+          this.wheelAngle -= this.smoothSpeedMs * dt * 0.9;
+        }
+
+        // Cinema-gimbal camera center smoothing
+        if (this.camMode === "chase" || this.camMode === "iso") {
+          const targetPt = this.getCameraTargetPoint();
+          const camAlpha = 1 - Math.exp(-dt * 4.2);
+          this.camLon += (targetPt[0] - this.camLon) * camAlpha;
+          this.camLat += (targetPt[1] - this.camLat) * camAlpha;
+
           this.map.jumpTo({
-            center: lead,
-            bearing: this.smoothCamBearing,
-            pitch: 65,
-            zoom: 17.4,
-          });
-        } else if (this.camMode === "iso") {
-          this.map.jumpTo({
-            center: [this.curLon, this.curLat],
-            bearing: (this.smoothCamBearing + 35) % 360,
-            pitch: 56,
-            zoom: 16.9,
+            center: [this.camLon, this.camLat],
+            bearing:
+              this.camMode === "iso"
+                ? (this.smoothCamBearing + 35) % 360
+                : this.smoothCamBearing,
+            pitch: this.camMode === "iso" ? 54 : 58,
+            zoom: this.camMode === "iso" ? 16.8 : 17.1,
           });
         }
 
@@ -500,6 +797,8 @@
       if (!this.active) return;
       this.active = false;
       this.vehicleId = null;
+      this.routePoly = null;
+      this.snappedToRoad = false;
       if (this.rafId !== null) {
         cancelAnimationFrame(this.rafId);
         this.rafId = null;

@@ -560,9 +560,19 @@ async function start3DTracking(vehicleId) {
   state.tracking3dVehicleId = vehicleId;
   showToast("Käynnistetään 3D-seuranta…", 1800);
   try {
-    await voxel3d.start(v, state.effectiveTheme === "dark");
+    let directions = null;
+    if (v.mode !== "RAIL" && v.routeId) {
+      try {
+        const det = await fetchRouteDetails(state.currentCity.id, v.routeId);
+        directions = det?.directions || null;
+      } catch {
+        directions = null;
+      }
+    }
+    const latestV = state.vehicles.get(vehicleId) || v;
+    await voxel3d.start(latestV, state.effectiveTheme === "dark", directions);
     voxel3dEls.bar?.classList.remove("hidden");
-    sync3dHud(v);
+    sync3dHud(latestV);
     if (!isDesktop()) closeInfoCard();
     renderVehicles();
   } catch {
