@@ -392,6 +392,7 @@ async function build() {
     .replace("./gtfs-rt-decoder.js", `./gtfs-rt-decoder.js?v=${buildId}`)
     .replace("./schedule-engine.js", `./schedule-engine.js?v=${buildId}`)
     .replace("./digitransit.js", `./digitransit.js?v=${buildId}`)
+    .replace("./voxel-3d.js", `./voxel-3d.js?v=${buildId}`)
     .replace("./app.js", `./app.js?v=${buildId}`);
   fs.writeFileSync(indexHtmlPath, indexHtml);
 

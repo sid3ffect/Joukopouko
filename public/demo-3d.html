@@ -1,0 +1,1203 @@
+<!DOCTYPE html>
+<html lang="fi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F4C81" />
+  <title>Repa 3D-demo – Lappeenranta Linja 5</title>
+  <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.css" />
+  <style>
+    :root {
+      --brand: #0F4C81;
+      --brand-hover: #0B3A63;
+      --surface: rgba(255, 255, 255, 0.92);
+      --surface-solid: #FFFFFF;
+      --subtle: #F1F5F9;
+      --ink: #0F172A;
+      --muted: #475569;
+      --border: #E2E8F0;
+      --live: #15803D;
+      --live-bg: #DCFCE7;
+      --tram: #C81E25;
+      --rail: #008A3E;
+      --shadow: 0 8px 28px rgba(15, 23, 42, 0.14);
+      --safe-top: env(safe-area-inset-top, 0px);
+      --safe-bottom: env(safe-area-inset-bottom, 0px);
+    }
+    :root[data-theme="dark"] {
+      --brand: #5EA8E6;
+      --brand-hover: #7CC0F5;
+      --surface: rgba(17, 27, 46, 0.92);
+      --surface-solid: #111B2E;
+      --subtle: #17233A;
+      --ink: #F1F5F9;
+      --muted: #94A3B8;
+      --border: #24344F;
+      --live: #4ADE80;
+      --live-bg: #0D2C1B;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.5);
+    }
+
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      font-family: "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+      color: var(--ink);
+      background: #0B1220;
+    }
+
+    #map {
+      position: fixed;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+    }
+
+    /* Top HUD */
+    .hud-top {
+      position: fixed;
+      top: calc(12px + var(--safe-top));
+      left: 12px;
+      right: 12px;
+      z-index: 20;
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 10px;
+      pointer-events: none;
+    }
+
+    .hud-card {
+      pointer-events: auto;
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid var(--border);
+      border-radius: 14px;
+      padding: 10px 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      max-width: min(520px, calc(100vw - 24px));
+    }
+
+    .line-pill {
+      min-width: 42px;
+      height: 42px;
+      padding: 0 10px;
+      border-radius: 10px;
+      background: #0F4C81;
+      color: #fff;
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-size: 19px;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .line-pill.is-tram { background: var(--tram); }
+    .line-pill.is-rail { background: var(--rail); }
+
+    .hud-info { min-width: 0; flex: 1; }
+    .hud-title {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-size: 15px;
+      font-weight: 700;
+      line-height: 1.25;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .hud-sub {
+      margin-top: 3px;
+      font-size: 12.5px;
+      color: var(--muted);
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .status-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 5px;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 600;
+      background: var(--live-bg);
+      color: var(--live);
+    }
+    .status-dot {
+      width: 6px;
+      height: 6px;
+      border-radius: 999px;
+      background: currentColor;
+    }
+
+    .speed-box {
+      text-align: right;
+      flex-shrink: 0;
+      font-variant-numeric: tabular-nums;
+      padding-left: 8px;
+      border-left: 1px solid var(--border);
+    }
+    .speed-val {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-size: 22px;
+      font-weight: 700;
+      line-height: 1;
+      color: var(--brand);
+    }
+    .speed-unit {
+      font-size: 11px;
+      font-weight: 600;
+      color: var(--muted);
+      margin-top: 2px;
+    }
+
+    .hud-actions-right {
+      pointer-events: auto;
+      display: flex;
+      gap: 8px;
+      flex-shrink: 0;
+    }
+
+    .pill-btn {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      color: var(--ink);
+      border-radius: 10px;
+      padding: 9px 12px;
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      box-shadow: var(--shadow);
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      transition: border-color 0.15s ease, background 0.15s ease;
+    }
+    .pill-btn:hover { border-color: var(--brand); }
+    .pill-btn.primary {
+      background: #0F4C81;
+      border-color: #0F4C81;
+      color: #fff;
+    }
+
+    /* Bottom Control Dock */
+    .hud-bottom {
+      position: fixed;
+      left: 12px;
+      right: 12px;
+      bottom: calc(12px + var(--safe-bottom));
+      z-index: 20;
+      display: flex;
+      justify-content: center;
+      pointer-events: none;
+    }
+
+    .control-panel {
+      pointer-events: auto;
+      width: 100%;
+      max-width: 680px;
+      background: var(--surface);
+      backdrop-filter: blur(16px);
+      -webkit-backdrop-filter: blur(16px);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 12px 14px;
+      box-shadow: var(--shadow);
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .scrubber-row {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .scrubber-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--muted);
+      white-space: nowrap;
+      font-variant-numeric: tabular-nums;
+    }
+
+    input[type="range"].route-slider {
+      flex: 1;
+      accent-color: #0F4C81;
+      cursor: pointer;
+      height: 6px;
+    }
+
+    .controls-row {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .ctrl-group {
+      display: inline-flex;
+      background: var(--subtle);
+      border: 1px solid var(--border);
+      border-radius: 9px;
+      padding: 2px;
+      gap: 2px;
+    }
+
+    .ctrl-btn {
+      appearance: none;
+      border: none;
+      background: transparent;
+      color: var(--muted);
+      border-radius: 7px;
+      padding: 6px 10px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .ctrl-btn.active {
+      background: var(--surface-solid);
+      color: var(--brand);
+      box-shadow: 0 1px 3px rgba(15, 23, 42, 0.12);
+    }
+
+    .ctrl-single {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--surface-solid);
+      color: var(--ink);
+      border-radius: 9px;
+      padding: 7px 11px;
+      font-family: inherit;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .ctrl-single:hover { border-color: var(--brand); }
+
+    .jump-row {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    .jump-row::-webkit-scrollbar { display: none; }
+
+    .jump-chip {
+      appearance: none;
+      border: 1px solid var(--border);
+      background: var(--subtle);
+      color: var(--ink);
+      border-radius: 999px;
+      padding: 4px 10px;
+      font-family: inherit;
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      white-space: nowrap;
+    }
+    .jump-chip:hover { border-color: var(--brand); color: var(--brand); }
+
+    @media (max-width: 680px) {
+      .hud-top { flex-direction: column; align-items: stretch; }
+      .hud-actions-right { justify-content: flex-end; }
+      .hud-card { max-width: 100%; }
+    }
+  </style>
+</head>
+<body>
+  <div id="map"></div>
+
+  <!-- Top Telemetry HUD -->
+  <div class="hud-top">
+    <div class="hud-card">
+      <div id="linePill" class="line-pill">5</div>
+      <div class="hud-info">
+        <div id="routeTitle" class="hud-title">Linja 5 · LUT-Yliopisto → Matkakeskus</div>
+        <div class="hud-sub">
+          <span id="statusChip" class="status-chip"><span class="status-dot"></span><span id="statusText">Ajossa · 3D-demo</span></span>
+          <span id="nextStopText">Seuraava: ladataan…</span>
+        </div>
+      </div>
+      <div class="speed-box">
+        <div id="speedVal" class="speed-val">36</div>
+        <div class="speed-unit">km/h</div>
+      </div>
+    </div>
+
+    <div class="hud-actions-right">
+      <button id="streetViewBtn" class="pill-btn" type="button" title="Avaa oikea Google Street View tästä bussin sijainnista">
+        Street View ↗
+      </button>
+      <a href="./" class="pill-btn primary">← Repa</a>
+    </div>
+  </div>
+
+  <!-- Bottom Interactive 3D Controls -->
+  <div class="hud-bottom">
+    <div class="control-panel">
+      <div class="scrubber-row">
+        <span id="startLabel" class="scrubber-label">LUT-Yliopisto</span>
+        <input id="routeSlider" class="route-slider" type="range" min="0" max="1000" value="580" aria-label="Sijainti reitillä" />
+        <span id="endLabel" class="scrubber-label">Matkakeskus</span>
+      </div>
+
+      <div class="jump-row">
+        <span class="scrubber-label">Hyppää:</span>
+        <button class="jump-chip" data-jump="0.02" type="button">LUT-Yliopisto</button>
+        <button class="jump-chip" data-jump="0.22" type="button">Skinnarilankatu</button>
+        <button class="jump-chip" data-jump="0.58" type="button">Keskusta (Valtakatu)</button>
+        <button class="jump-chip" data-jump="0.78" type="button">Kauppatori / Koulukatu</button>
+        <button class="jump-chip" data-jump="0.95" type="button">Matkakeskus</button>
+      </div>
+
+      <div class="controls-row">
+        <button id="playPauseBtn" class="ctrl-single" type="button">⏸ Tauko</button>
+
+        <div class="ctrl-group" role="group" aria-label="Nopeuskerroin">
+          <button class="ctrl-btn active" data-speed="1" type="button">1×</button>
+          <button class="ctrl-btn" data-speed="2" type="button">2×</button>
+          <button class="ctrl-btn" data-speed="4" type="button">4×</button>
+        </div>
+
+        <div class="ctrl-group" role="group" aria-label="Kameratila">
+          <button class="ctrl-btn active" data-cam="chase" type="button">Takaa 3D</button>
+          <button class="ctrl-btn" data-cam="iso" type="button">Lintu 3D</button>
+          <button class="ctrl-btn" data-cam="free" type="button">Vapaa</button>
+        </div>
+
+        <div class="ctrl-group" role="group" aria-label="Kulkuneuvo">
+          <button class="ctrl-btn active" data-vehicle="bus" type="button">Bussi 5</button>
+          <button class="ctrl-btn" data-vehicle="tram" type="button">Ratikka 3</button>
+          <button class="ctrl-btn" data-vehicle="train" type="button">VR-juna</button>
+        </div>
+
+        <button id="flipDirBtn" class="ctrl-single" type="button">⇄ Käännä</button>
+        <button id="themeToggleBtn" class="ctrl-single" type="button">Yötila</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.js"></script>
+  <script type="module">
+    import * as THREE from "https://unpkg.com/three@0.169.0/build/three.module.js";
+
+    const STYLES = {
+      light: "https://tiles.openfreemap.org/styles/bright",
+      dark: "https://tiles.openfreemap.org/styles/dark",
+    };
+
+    const state = {
+      theme: "light",
+      playing: true,
+      speedMult: 1,
+      camMode: "chase", // chase | iso | free
+      vehicleType: "bus", // bus | tram | train
+      dirIndex: 0,
+      directions: [],
+      routePoints: [],     // [{ lon, lat, dist }]
+      totalLengthM: 1,
+      stopsAlongRoute: [], // [{ name, lon, lat, dist }]
+      distM: 0,
+      speedKmh: 36,
+      bearing: 90,
+      lon: 28.1887,
+      lat: 61.0587,
+      wheelAngle: 0,
+      pauseTimer: 0,
+      lastStopIdx: -1,
+      smoothCamBearing: 90,
+      lastFrameTs: performance.now(),
+    };
+
+    // UI Elements
+    const elLinePill = document.getElementById("linePill");
+    const elRouteTitle = document.getElementById("routeTitle");
+    const elStatusText = document.getElementById("statusText");
+    const elNextStop = document.getElementById("nextStopText");
+    const elSpeedVal = document.getElementById("speedVal");
+    const elSlider = document.getElementById("routeSlider");
+    const elStartLabel = document.getElementById("startLabel");
+    const elEndLabel = document.getElementById("endLabel");
+    const elPlayPause = document.getElementById("playPauseBtn");
+    const elFlipDir = document.getElementById("flipDirBtn");
+    const elThemeBtn = document.getElementById("themeToggleBtn");
+    const elStreetView = document.getElementById("streetViewBtn");
+
+    function haversineM(lat1, lon1, lat2, lon2) {
+      const R = 6371000;
+      const toRad = (d) => (d * Math.PI) / 180;
+      const dLat = toRad(lat2 - lat1);
+      const dLon = toRad(lon2 - lon1);
+      const a =
+        Math.sin(dLat / 2) ** 2 +
+        Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLon / 2) ** 2;
+      return 2 * R * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+    }
+
+    function calcBearing(lat1, lon1, lat2, lon2) {
+      const toRad = (d) => (d * Math.PI) / 180;
+      const y = Math.sin(toRad(lon2 - lon1)) * Math.cos(toRad(lat2));
+      const x =
+        Math.cos(toRad(lat1)) * Math.sin(toRad(lat2)) -
+        Math.sin(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.cos(toRad(lon2 - lon1));
+      return ((Math.atan2(y, x) * 180) / Math.PI + 360) % 360;
+    }
+
+    function lerpAngle(a, b, t) {
+      let diff = ((b - a + 540) % 360) - 180;
+      return (a + diff * t + 360) % 360;
+    }
+
+    // =========================================================================
+    // 3D Voxel Vehicle Builder (Crisp Pixel/Voxel Bus, Ratikka & VR Train)
+    // =========================================================================
+    function createNumberTexture(text, bgHex, fgHex) {
+      const canvas = document.createElement("canvas");
+      canvas.width = 64;
+      canvas.height = 32;
+      const ctx = canvas.getContext("2d");
+      ctx.fillStyle = bgHex;
+      ctx.fillRect(0, 0, 64, 32);
+      ctx.fillStyle = fgHex;
+      ctx.font = "bold 24px monospace";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, 32, 17);
+      const tex = new THREE.CanvasTexture(canvas);
+      tex.magFilter = THREE.NearestFilter;
+      tex.minFilter = THREE.NearestFilter;
+      return tex;
+    }
+
+    function addVoxel(group, w, h, d, x, y, z, mat) {
+      const geo = new THREE.BoxGeometry(w, h, d);
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.set(x, y, z);
+      group.add(mesh);
+      return mesh;
+    }
+
+    function buildVoxelVehicle(type, isDark) {
+      const root = new THREE.Group();
+      const wheels = [];
+
+      const winColor = isDark ? 0xfde68a : 0x1e293b;
+      const winEmissive = isDark ? 0xf59e0b : 0x0f172a;
+      const winEmissiveInt = isDark ? 0.85 : 0.15;
+
+      const matWindow = new THREE.MeshLambertMaterial({
+        color: winColor,
+        emissive: winEmissive,
+        emissiveIntensity: winEmissiveInt,
+      });
+      const matTire = new THREE.MeshLambertMaterial({ color: 0x111827 });
+      const matHub = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+      const matHeadlight = new THREE.MeshBasicMaterial({ color: 0xfef9c3 });
+      const matTaillight = new THREE.MeshBasicMaterial({ color: 0xef4444 });
+      const matBumper = new THREE.MeshLambertMaterial({ color: 0x334155 });
+      const matShadow = new THREE.MeshBasicMaterial({
+        color: 0x000000,
+        transparent: true,
+        opacity: isDark ? 0.5 : 0.28,
+      });
+
+      const addWheelPair = (zPos, width = 2.6) => {
+        for (const side of [-1, 1]) {
+          const wGroup = new THREE.Group();
+          wGroup.position.set(side * (width / 2), 0.55, zPos);
+          // Chunky voxel tire + spoke hubcap so spin is visibly clear!
+          addVoxel(wGroup, 0.38, 1.05, 1.05, 0, 0, 0, matTire);
+          addVoxel(wGroup, 0.42, 0.46, 0.46, side * 0.02, 0, 0, matHub);
+          addVoxel(wGroup, 0.44, 0.14, 0.72, side * 0.03, 0, 0, matBumper);
+          root.add(wGroup);
+          wheels.push(wGroup);
+        }
+      };
+
+      const addHeadlightBeams = (frontZ) => {
+        if (!isDark) return;
+        const beamMat = new THREE.MeshBasicMaterial({
+          color: 0xfef08a,
+          transparent: true,
+          opacity: 0.22,
+          depthWrite: false,
+        });
+        for (const sx of [-0.75, 0.75]) {
+          const cone = new THREE.Mesh(new THREE.ConeGeometry(1.4, 7.5, 6), beamMat);
+          cone.rotation.x = Math.PI / 2;
+          cone.position.set(sx, 0.7, frontZ - 3.9);
+          root.add(cone);
+        }
+      };
+
+      if (type === "bus") {
+        // Repa Fjord-Blue Nordic City Bus (Lappeenranta Linja 5)
+        const matBody = new THREE.MeshLambertMaterial({ color: 0x0f4c81 });
+        const matStripe = new THREE.MeshLambertMaterial({ color: 0x7dd3fc });
+        const matRoof = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+        const matAc = new THREE.MeshLambertMaterial({ color: 0xcbd5e1 });
+
+        // Soft ground shadow
+        addVoxel(root, 3.1, 0.05, 12.2, 0, 0.03, 0, matShadow);
+        // Lower chassis & bumpers
+        addVoxel(root, 2.55, 0.45, 11.4, 0, 0.65, 0, matBumper);
+        // Main body
+        addVoxel(root, 2.6, 1.15, 11.2, 0, 1.35, 0, matBody);
+        // Crisp light-blue Repa stripe
+        addVoxel(root, 2.66, 0.22, 11.24, 0, 1.65, 0, matStripe);
+        // Window belt
+        addVoxel(root, 2.58, 1.05, 10.9, 0, 2.4, 0, matWindow);
+        // Window pillars (gives pixel-bus segmented windows!)
+        for (const pz of [-3.4, -1.3, 0.8, 2.9, 4.9]) {
+          addVoxel(root, 2.64, 1.08, 0.28, 0, 2.4, pz, matBody);
+        }
+        // Roof & AC unit
+        addVoxel(root, 2.56, 0.35, 11.1, 0, 3.08, 0, matRoof);
+        addVoxel(root, 1.5, 0.35, 3.0, 0, 3.4, -0.5, matAc);
+        // Front LED route number sign ("5")
+        const ledTex = createNumberTexture("5", "#0B1220", "#7DD3FC");
+        const matLed = new THREE.MeshBasicMaterial({ map: ledTex });
+        addVoxel(root, 1.4, 0.48, 0.12, 0, 2.95, -5.58, matLed);
+        // Rear number sign
+        addVoxel(root, 0.9, 0.4, 0.12, 0, 2.85, 5.58, matLed);
+        // Headlights & Taillights
+        addVoxel(root, 0.48, 0.28, 0.14, -0.82, 1.1, -5.62, matHeadlight);
+        addVoxel(root, 0.48, 0.28, 0.14, 0.82, 1.1, -5.62, matHeadlight);
+        addVoxel(root, 0.48, 0.28, 0.14, -0.85, 1.2, 5.62, matTaillight);
+        addVoxel(root, 0.48, 0.28, 0.14, 0.85, 1.2, 5.62, matTaillight);
+
+        addWheelPair(-3.3, 2.55);
+        addWheelPair(3.3, 2.55);
+        addHeadlightBeams(-5.65);
+      } else if (type === "tram") {
+        // Tampere Ratikka 3 (2-section crimson articulated voxel tram + pantograph!)
+        const matRed = new THREE.MeshLambertMaterial({ color: 0xc81e25 });
+        const matDark = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+        const matRoof = new THREE.MeshLambertMaterial({ color: 0xe2e8f0 });
+        const matSteel = new THREE.MeshLambertMaterial({ color: 0x94a3b8 });
+
+        addVoxel(root, 3.0, 0.05, 18.0, 0, 0.03, 0, matShadow);
+        for (const zOff of [-4.4, 4.4]) {
+          addVoxel(root, 2.6, 1.2, 8.0, 0, 1.25, zOff, matRed);
+          addVoxel(root, 2.56, 1.15, 7.6, 0, 2.35, zOff, matWindow);
+          addVoxel(root, 2.52, 0.35, 7.9, 0, 3.05, zOff, matRoof);
+          for (const pz of [-2.4, 0, 2.4]) {
+            addVoxel(root, 2.63, 1.18, 0.3, 0, 2.35, zOff + pz, matRed);
+          }
+        }
+        // Flexible bellows joint
+        addVoxel(root, 2.3, 2.4, 1.1, 0, 1.9, 0, matDark);
+        // Pantograph on roof
+        addVoxel(root, 1.4, 0.14, 0.22, 0, 4.2, -3.8, matSteel);
+        addVoxel(root, 0.14, 1.0, 0.14, -0.4, 3.65, -3.8, matSteel);
+        addVoxel(root, 0.14, 1.0, 0.14, 0.4, 3.65, -3.8, matSteel);
+
+        const ledTex = createNumberTexture("3", "#0B1220", "#FDE047");
+        const matLed = new THREE.MeshBasicMaterial({ map: ledTex });
+        addVoxel(root, 1.3, 0.45, 0.14, 0, 2.92, -8.45, matLed);
+        addVoxel(root, 0.5, 0.28, 0.14, -0.8, 1.1, -8.45, matHeadlight);
+        addVoxel(root, 0.5, 0.28, 0.14, 0.8, 1.1, -8.45, matHeadlight);
+        addVoxel(root, 0.5, 0.28, 0.14, -0.8, 1.1, 8.45, matTaillight);
+        addVoxel(root, 0.5, 0.28, 0.14, 0.8, 1.1, 8.45, matTaillight);
+
+        addWheelPair(-6.2, 2.5);
+        addWheelPair(-2.4, 2.5);
+        addWheelPair(2.4, 2.5);
+        addWheelPair(6.2, 2.5);
+        addHeadlightBeams(-8.5);
+      } else {
+        // VR Green InterCity Double-Decker Voxel Train
+        const matGreen = new THREE.MeshLambertMaterial({ color: 0x008a3e });
+        const matWhite = new THREE.MeshLambertMaterial({ color: 0xf8fafc });
+        const matDark = new THREE.MeshLambertMaterial({ color: 0x1e293b });
+
+        addVoxel(root, 3.3, 0.05, 19.0, 0, 0.03, 0, matShadow);
+        // White lower + VR green upper band
+        addVoxel(root, 2.85, 1.4, 17.5, 0, 1.35, 0, matWhite);
+        addVoxel(root, 2.88, 1.75, 17.5, 0, 2.9, 0, matGreen);
+        // Double-decker window rows
+        addVoxel(root, 2.92, 0.65, 14.5, 0, 1.55, 0.2, matWindow);
+        addVoxel(root, 2.92, 0.72, 15.2, 0, 2.95, 0.2, matWindow);
+        // Aerodynamic voxel nose
+        addVoxel(root, 2.75, 2.3, 1.4, 0, 1.9, -9.2, matGreen);
+        addVoxel(root, 2.5, 1.0, 0.8, 0, 2.8, -9.0, matWindow);
+        addVoxel(root, 2.8, 0.35, 17.2, 0, 3.92, 0, matDark);
+
+        const ledTex = createNumberTexture("VR", "#008A3E", "#FFFFFF");
+        const matLed = new THREE.MeshBasicMaterial({ map: ledTex });
+        addVoxel(root, 1.5, 0.52, 0.14, 0, 2.3, -9.95, matLed);
+        addVoxel(root, 0.55, 0.3, 0.14, -0.85, 1.2, -9.95, matHeadlight);
+        addVoxel(root, 0.55, 0.3, 0.14, 0.85, 1.2, -9.95, matHeadlight);
+        addVoxel(root, 0.55, 0.3, 0.14, -0.85, 1.3, 8.8, matTaillight);
+        addVoxel(root, 0.55, 0.3, 0.14, 0.85, 1.3, 8.8, matTaillight);
+
+        addWheelPair(-6.6, 2.75);
+        addWheelPair(-2.2, 2.75);
+        addWheelPair(2.2, 2.75);
+        addWheelPair(6.6, 2.75);
+        addHeadlightBeams(-10.0);
+      }
+
+      return { root, wheels };
+    }
+
+    // =========================================================================
+    // MapLibre GL 3D Map + Custom Three.js Layer
+    // =========================================================================
+    const map = new maplibregl.Map({
+      container: "map",
+      style: STYLES.light,
+      center: [28.1887, 61.0587],
+      zoom: 17.4,
+      pitch: 66,
+      bearing: 90,
+      maxPitch: 78,
+      antialias: true,
+    });
+
+    let threeScene = null;
+    let threeCamera = null;
+    let threeRenderer = null;
+    let vehicleHolder = null;
+    let activeVehicle = null;
+
+    function rebuildVehicleMesh() {
+      if (!vehicleHolder) return;
+      while (vehicleHolder.children.length > 0) {
+        vehicleHolder.remove(vehicleHolder.children[0]);
+      }
+      activeVehicle = buildVoxelVehicle(state.vehicleType, state.theme === "dark");
+      vehicleHolder.add(activeVehicle.root);
+    }
+
+    const voxelBusLayer = {
+      id: "repa-3d-voxel-bus",
+      type: "custom",
+      renderingMode: "3d",
+      onAdd(mapInstance, gl) {
+        threeCamera = new THREE.Camera();
+        threeScene = new THREE.Scene();
+
+        const sun = new THREE.DirectionalLight(0xffffff, 1.15);
+        sun.position.set(60, 120, 80).normalize();
+        threeScene.add(sun);
+
+        const fill = new THREE.DirectionalLight(0x93c5fd, 0.55);
+        fill.position.set(-70, 50, -60).normalize();
+        threeScene.add(fill);
+
+        threeScene.add(new THREE.AmbientLight(0xffffff, 0.65));
+
+        vehicleHolder = new THREE.Group();
+        threeScene.add(vehicleHolder);
+        rebuildVehicleMesh();
+
+        threeRenderer = new THREE.WebGLRenderer({
+          canvas: mapInstance.getCanvas(),
+          context: gl,
+          antialias: true,
+        });
+        threeRenderer.autoClear = false;
+      },
+      render(gl, args) {
+        if (!threeRenderer || !threeScene || !threeCamera || !activeVehicle) return;
+
+        // Spin wheels & gentle engine suspension bounce proportional to speed
+        if (activeVehicle.wheels) {
+          for (const w of activeVehicle.wheels) {
+            w.rotation.x = state.wheelAngle;
+          }
+        }
+        const bounce =
+          state.speedKmh > 1 ? Math.sin(performance.now() * 0.018) * 0.06 : 0;
+        activeVehicle.root.position.y = bounce;
+
+        const merc = maplibregl.MercatorCoordinate.fromLngLat([state.lon, state.lat], 0);
+        // Scale 1.85x real meters so the retro voxel bus reads clearly on street scale
+        const s = merc.meterInMercatorCoordinateUnits() * 1.85;
+        const bearingRad = (state.bearing * Math.PI) / 180;
+
+        const rotX = new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(1, 0, 0), Math.PI / 2);
+        const rotY = new THREE.Matrix4().makeRotationAxis(new THREE.Vector3(0, 1, 0), -bearingRad);
+
+        const modelMatrix = new THREE.Matrix4()
+          .makeTranslation(merc.x, merc.y, merc.z)
+          .scale(new THREE.Vector3(s, -s, s))
+          .multiply(rotX)
+          .multiply(rotY);
+
+        const rawMatrix =
+          args && args.defaultProjectionData && args.defaultProjectionData.mainMatrix
+            ? args.defaultProjectionData.mainMatrix
+            : args;
+        const m = new THREE.Matrix4().fromArray(rawMatrix);
+        threeCamera.projectionMatrix = m.multiply(modelMatrix);
+
+        threeRenderer.resetState();
+        threeRenderer.render(threeScene, threeCamera);
+        map.triggerRepaint();
+      },
+    };
+
+    function add3DSceneLayers() {
+      const isDark = state.theme === "dark";
+
+      // Hide flat 2D building-top if present and add true 3D extruded buildings!
+      if (map.getSource("openmaptiles")) {
+        const layers = map.getStyle().layers || [];
+        let labelLayerId;
+        for (const l of layers) {
+          if (l.type === "symbol" && l.layout && l.layout["text-field"]) {
+            labelLayerId = l.id;
+            break;
+          }
+        }
+
+        if (!map.getLayer("repa-3d-buildings")) {
+          map.addLayer(
+            {
+              id: "repa-3d-buildings",
+              source: "openmaptiles",
+              "source-layer": "building",
+              type: "fill-extrusion",
+              minzoom: 13,
+              paint: {
+                "fill-extrusion-color": isDark
+                  ? ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 10], 0, "#17233A", 20, "#24344F", 40, "#33486B"]
+                  : ["interpolate", ["linear"], ["coalesce", ["get", "render_height"], 10], 0, "#E2E8F0", 16, "#CBD5E1", 35, "#94A3B8"],
+                "fill-extrusion-height": ["coalesce", ["get", "render_height"], 9],
+                "fill-extrusion-base": ["coalesce", ["get", "render_min_height"], 0],
+                "fill-extrusion-opacity": isDark ? 0.88 : 0.82,
+              },
+            },
+            labelLayerId
+          );
+        }
+      }
+
+      // Boost dark street label contrast
+      if (isDark) {
+        for (const l of map.getStyle().layers || []) {
+          if (l.type === "symbol" && l.layout && l.layout["text-field"]) {
+            try {
+              map.setPaintProperty(l.id, "text-color", "#E2E8F0");
+              map.setPaintProperty(l.id, "text-halo-color", "#0B1220");
+              map.setPaintProperty(l.id, "text-halo-width", 1.8);
+            } catch { /* ignore */ }
+          }
+        }
+      }
+
+      // Route 5 glowing street guide + stops
+      if (!map.getSource("demo-route")) {
+        map.addSource("demo-route", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      }
+      if (!map.getSource("demo-stops")) {
+        map.addSource("demo-stops", { type: "geojson", data: { type: "FeatureCollection", features: [] } });
+      }
+
+      const routeColor =
+        state.vehicleType === "tram" ? "#C81E25" : state.vehicleType === "train" ? "#008A3E" : isDark ? "#5EA8E6" : "#0F4C81";
+
+      if (!map.getLayer("demo-route-line")) {
+        map.addLayer({
+          id: "demo-route-line",
+          type: "line",
+          source: "demo-route",
+          layout: { "line-join": "round", "line-cap": "round" },
+          paint: {
+            "line-color": routeColor,
+            "line-width": 7,
+            "line-opacity": 0.72,
+          },
+        });
+      }
+
+      if (!map.getLayer("demo-stops-dots")) {
+        map.addLayer({
+          id: "demo-stops-dots",
+          type: "circle",
+          source: "demo-stops",
+          paint: {
+            "circle-radius": 6,
+            "circle-color": "#FFFFFF",
+            "circle-stroke-color": routeColor,
+            "circle-stroke-width": 3,
+          },
+        });
+      }
+
+      if (!map.getLayer("demo-stops-labels")) {
+        map.addLayer({
+          id: "demo-stops-labels",
+          type: "symbol",
+          source: "demo-stops",
+          minzoom: 14.5,
+          layout: {
+            "text-field": ["get", "name"],
+            "text-font": ["Noto Sans Regular"],
+            "text-size": 12,
+            "text-offset": [0, 1.3],
+            "text-anchor": "top",
+          },
+          paint: {
+            "text-color": isDark ? "#F8FAFC" : "#0F172A",
+            "text-halo-color": isDark ? "#0B1220" : "#FFFFFF",
+            "text-halo-width": 2,
+          },
+        });
+      }
+
+      // Add Three.js 3D Voxel Bus custom layer on top
+      if (!map.getLayer("repa-3d-voxel-bus")) {
+        map.addLayer(voxelBusLayer);
+      }
+
+      syncRouteGeoJson();
+    }
+
+    map.on("style.load", add3DSceneLayers);
+
+    // =========================================================================
+    // Load Real Lappeenranta Route 5 Geometry & Stops
+    // =========================================================================
+    function buildDirectionData(dir) {
+      const shape = dir.shape || [];
+      const pts = [];
+      let total = 0;
+      for (let i = 0; i < shape.length; i++) {
+        const [lat, lon] = shape[i];
+        if (i > 0) {
+          total += haversineM(pts[i - 1].lat, pts[i - 1].lon, lat, lon);
+        }
+        pts.push({ lon, lat, dist: total });
+      }
+      state.routePoints = pts;
+      state.totalLengthM = Math.max(1, total);
+
+      // Project each real stop onto its closest distance along the polyline
+      const stops = [];
+      for (const s of dir.stops || []) {
+        let bestDist = 0;
+        let bestErr = Infinity;
+        for (const p of pts) {
+          const d = haversineM(s.lat, s.lon, p.lat, p.lon);
+          if (d < bestErr) {
+            bestErr = d;
+            bestDist = p.dist;
+          }
+        }
+        stops.push({ name: s.name, lon: s.lon, lat: s.lat, dist: bestDist });
+      }
+      stops.sort((a, b) => a.dist - b.dist);
+      state.stopsAlongRoute = stops;
+
+      elStartLabel.textContent = dir.origin || stops[0]?.name || "Lähtö";
+      elEndLabel.textContent = dir.headsign || stops[stops.length - 1]?.name || "Päätepysäkki";
+      updateVehicleHeader();
+      syncRouteGeoJson();
+    }
+
+    function syncRouteGeoJson() {
+      const srcR = map.getSource("demo-route");
+      if (srcR && state.routePoints.length > 1) {
+        srcR.setData({
+          type: "FeatureCollection",
+          features: [
+            {
+              type: "Feature",
+              geometry: {
+                type: "LineString",
+                coordinates: state.routePoints.map((p) => [p.lon, p.lat]),
+              },
+              properties: {},
+            },
+          ],
+        });
+      }
+      const srcS = map.getSource("demo-stops");
+      if (srcS) {
+        srcS.setData({
+          type: "FeatureCollection",
+          features: state.stopsAlongRoute.map((s) => ({
+            type: "Feature",
+            geometry: { type: "Point", coordinates: [s.lon, s.lat] },
+            properties: { name: s.name },
+          })),
+        });
+      }
+    }
+
+    function sampleRouteAt(distM) {
+      const pts = state.routePoints;
+      if (pts.length < 2) return { lon: 28.1887, lat: 61.0587, bearing: 90 };
+      const d = Math.max(0, Math.min(state.totalLengthM, distM));
+      let i = 0;
+      while (i < pts.length - 2 && pts[i + 1].dist < d) i++;
+      const a = pts[i];
+      const b = pts[i + 1];
+      const seg = Math.max(0.001, b.dist - a.dist);
+      const t = Math.max(0, Math.min(1, (d - a.dist) / seg));
+      const lon = a.lon + (b.lon - a.lon) * t;
+      const lat = a.lat + (b.lat - a.lat) * t;
+      const bearing = calcBearing(a.lat, a.lon, b.lat, b.lon);
+      return { lon, lat, bearing };
+    }
+
+    function updateVehicleHeader() {
+      const dir = state.directions[state.dirIndex];
+      const label = dir ? dir.label : "LUT-Yliopisto → Matkakeskus";
+      elLinePill.className = "line-pill";
+      if (state.vehicleType === "tram") {
+        elLinePill.classList.add("is-tram");
+        elLinePill.textContent = "3";
+        elRouteTitle.textContent = `Ratikka 3 (3D-malli) · ${label}`;
+      } else if (state.vehicleType === "train") {
+        elLinePill.classList.add("is-rail");
+        elLinePill.textContent = "VR";
+        elRouteTitle.textContent = `VR-juna (3D-malli) · ${label}`;
+      } else {
+        elLinePill.textContent = "5";
+        elRouteTitle.textContent = `Linja 5 · ${label}`;
+      }
+      const c =
+        state.vehicleType === "tram"
+          ? "#C81E25"
+          : state.vehicleType === "train"
+          ? "#008A3E"
+          : state.theme === "dark"
+          ? "#5EA8E6"
+          : "#0F4C81";
+      if (map.getLayer("demo-route-line")) {
+        map.setPaintProperty("demo-route-line", "line-color", c);
+        map.setPaintProperty("demo-stops-dots", "circle-stroke-color", c);
+      }
+    }
+
+    // =========================================================================
+    // 60 FPS Realistic Driving Simulation Loop
+    // =========================================================================
+    function stepSimulation(now) {
+      const dt = Math.min(0.1, (now - state.lastFrameTs) / 1000);
+      state.lastFrameTs = now;
+
+      if (state.routePoints.length > 1) {
+        // Find next stop ahead
+        const nextStopIdx = state.stopsAlongRoute.findIndex((s) => s.dist > state.distM + 6);
+        const nextStop = nextStopIdx >= 0 ? state.stopsAlongRoute[nextStopIdx] : null;
+        const distToStop = nextStop ? nextStop.dist - state.distM : 9999;
+
+        if (state.playing) {
+          if (state.pauseTimer > 0) {
+            state.pauseTimer -= dt * state.speedMult;
+            state.speedKmh = Math.max(0, state.speedKmh - 45 * dt);
+            elStatusText.textContent = "Pysäkillä";
+          } else {
+            // Realistic city speed profile: cruise ~38 km/h, slow down approaching a stop or tight curve
+            let targetKmh = 38;
+            if (distToStop < 65) targetKmh = Math.max(10, (distToStop / 65) * 38);
+            state.speedKmh += (targetKmh - state.speedKmh) * Math.min(1, dt * 3.5);
+            const speedMs = (state.speedKmh / 3.6) * state.speedMult;
+            state.distM += speedMs * dt;
+            state.wheelAngle -= speedMs * dt * 0.9;
+
+            // Brief stop pause at every 2nd stop for authentic feel
+            if (nextStop && nextStopIdx !== state.lastStopIdx && nextStop.dist - state.distM <= 5) {
+              state.lastStopIdx = nextStopIdx;
+              if (nextStopIdx % 2 === 0) {
+                state.pauseTimer = 1.6;
+              }
+            }
+
+            if (state.distM >= state.totalLengthM) {
+              state.distM = 0;
+              state.lastStopIdx = -1;
+            }
+            elStatusText.textContent = "Ajossa · 3D-demo";
+          }
+        } else {
+          elStatusText.textContent = "Tauolla";
+        }
+
+        const pos = sampleRouteAt(state.distM);
+        const lookAhead = sampleRouteAt(state.distM + 26);
+        state.lon = pos.lon;
+        state.lat = pos.lat;
+        state.bearing = lerpAngle(state.bearing, pos.bearing, Math.min(1, dt * 6));
+        state.smoothCamBearing = lerpAngle(state.smoothCamBearing, lookAhead.bearing, Math.min(1, dt * 2.4));
+
+        elSpeedVal.textContent = String(Math.round(state.speedKmh));
+        elSlider.value = String(Math.round((state.distM / state.totalLengthM) * 1000));
+        if (nextStop) {
+          const m = Math.max(0, Math.round(nextStop.dist - state.distM));
+          elNextStop.textContent = `Seuraava: ${nextStop.name} (${m < 1000 ? m + " m" : (m / 1000).toFixed(1) + " km"})`;
+        } else {
+          elNextStop.textContent = "Saapuu päätepysäkille";
+        }
+
+        // Smooth 3D Chase / Isometric Camera
+        if (state.camMode === "chase") {
+          // Offset camera target slightly ahead of the bus so the bus sits nicely in the lower third
+          const lead = sampleRouteAt(state.distM + 22);
+          map.jumpTo({
+            center: [lead.lon, lead.lat],
+            bearing: state.smoothCamBearing,
+            pitch: 66,
+            zoom: 17.5,
+          });
+        } else if (state.camMode === "iso") {
+          map.jumpTo({
+            center: [state.lon, state.lat],
+            bearing: (state.smoothCamBearing + 35) % 360,
+            pitch: 56,
+            zoom: 16.9,
+          });
+        }
+      }
+
+      requestAnimationFrame(stepSimulation);
+    }
+
+    // =========================================================================
+    // Controls
+    // =========================================================================
+    elPlayPause.addEventListener("click", () => {
+      state.playing = !state.playing;
+      elPlayPause.textContent = state.playing ? "⏸ Tauko" : "▶ Jatka";
+    });
+
+    elSlider.addEventListener("input", () => {
+      state.distM = (parseFloat(elSlider.value) / 1000) * state.totalLengthM;
+      state.pauseTimer = 0;
+      state.lastStopIdx = -1;
+      const p = sampleRouteAt(state.distM);
+      state.bearing = p.bearing;
+      state.smoothCamBearing = p.bearing;
+    });
+
+    document.querySelectorAll("[data-jump]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const frac = parseFloat(btn.dataset.jump);
+        state.distM = frac * state.totalLengthM;
+        state.pauseTimer = 0;
+        state.lastStopIdx = -1;
+        const p = sampleRouteAt(state.distM);
+        state.bearing = p.bearing;
+        state.smoothCamBearing = p.bearing;
+      });
+    });
+
+    document.querySelectorAll("[data-speed]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.speedMult = parseFloat(btn.dataset.speed);
+        document.querySelectorAll("[data-speed]").forEach((b) =>
+          b.classList.toggle("active", b === btn)
+        );
+      });
+    });
+
+    document.querySelectorAll("[data-cam]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.camMode = btn.dataset.cam;
+        document.querySelectorAll("[data-cam]").forEach((b) =>
+          b.classList.toggle("active", b === btn)
+        );
+      });
+    });
+
+    document.querySelectorAll("[data-vehicle]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        state.vehicleType = btn.dataset.vehicle;
+        document.querySelectorAll("[data-vehicle]").forEach((b) =>
+          b.classList.toggle("active", b === btn)
+        );
+        rebuildVehicleMesh();
+        updateVehicleHeader();
+      });
+    });
+
+    elFlipDir.addEventListener("click", () => {
+      if (state.directions.length < 2) return;
+      state.dirIndex = (state.dirIndex + 1) % state.directions.length;
+      buildDirectionData(state.directions[state.dirIndex]);
+      state.distM = state.totalLengthM * 0.42;
+      state.pauseTimer = 0;
+      state.lastStopIdx = -1;
+      const p = sampleRouteAt(state.distM);
+      state.bearing = p.bearing;
+      state.smoothCamBearing = p.bearing;
+    });
+
+    elThemeBtn.addEventListener("click", () => {
+      state.theme = state.theme === "light" ? "dark" : "light";
+      document.documentElement.dataset.theme = state.theme;
+      elThemeBtn.textContent = state.theme === "dark" ? "Päivätila" : "Yötila";
+      map.setStyle(STYLES[state.theme], { diff: false });
+    });
+
+    elStreetView.addEventListener("click", () => {
+      const url = `https://www.google.com/maps/@?api=1&map_action=pano&viewpoint=${state.lat.toFixed(6)},${state.lon.toFixed(6)}&heading=${Math.round(state.bearing)}&pitch=0`;
+      window.open(url, "_blank", "noopener");
+    });
+
+    // If user drags map manually, automatically switch camera to "Vapaa"
+    map.on("dragstart", () => {
+      if (state.camMode !== "free") {
+        state.camMode = "free";
+        document.querySelectorAll("[data-cam]").forEach((b) =>
+          b.classList.toggle("active", b.dataset.cam === "free")
+        );
+      }
+    });
+
+    // Bootstrap Route 5
+    async function init() {
+      const res = await fetch("./data/lappeenranta/routes/5.json");
+      const data = await res.json();
+      state.directions = data.directions || [];
+      if (state.directions.length > 0) {
+        buildDirectionData(state.directions[0]);
+        // Start right entering Keskusta (Valtakatu) so dense 3D buildings are visible immediately!
+        state.distM = state.totalLengthM * 0.58;
+        const p = sampleRouteAt(state.distM);
+        state.lon = p.lon;
+        state.lat = p.lat;
+        state.bearing = p.bearing;
+        state.smoothCamBearing = p.bearing;
+        map.jumpTo({ center: [p.lon, p.lat], bearing: p.bearing, pitch: 66, zoom: 17.5 });
+      }
+      requestAnimationFrame(stepSimulation);
+    }
+
+    init().catch(console.error);
+  </script>
+</body>
+</html>

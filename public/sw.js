@@ -7,6 +7,7 @@ const APP_SHELL = [
   "./gtfs-rt-decoder.js",
   "./schedule-engine.js",
   "./digitransit.js",
+  "./voxel-3d.js",
   "./vendor/mqtt.min.js",
   "./manifest.webmanifest",
   "./icons/icon.svg",

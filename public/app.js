@@ -488,10 +488,12 @@ const map = new maplibregl.Map({
   zoom: state.currentCity.zoom,
   minZoom: 8.5,
   maxZoom: 18.5,
+  maxPitch: 75,
   pitchWithRotate: false,
   dragRotate: false,
   touchPitch: false,
   attributionControl: false,
+  antialias: true,
 });
 
 map.addControl(
@@ -522,6 +524,64 @@ let renderScheduled = false;
 let animFrameId = null;
 let lastFocusedBeforeModal = null;
 let suppressNextPopState = false;
+const voxel3d = window.RepaVoxel3DController ? new window.RepaVoxel3DController(map) : null;
+const voxel3dEls = {
+  bar: document.getElementById("voxel3dBar"),
+  badge: document.getElementById("voxel3dBadge"),
+  title: document.getElementById("voxel3dTitle"),
+  speed: document.getElementById("voxel3dSpeed"),
+  exitBtn: document.getElementById("exit3dBtn"),
+  svBtn: document.getElementById("voxel3dStreetViewBtn"),
+};
+
+function sync3dHud(v) {
+  if (!voxel3d?.active || !voxel3dEls.bar) return;
+  if (v) {
+    const modeCls = v.mode === "TRAM" ? " is-tram" : v.mode === "RAIL" ? " is-rail" : "";
+    voxel3dEls.badge.className = `line-badge${modeCls}`;
+    voxel3dEls.badge.textContent = v.routeShortName || "?";
+    const prefix = v.mode === "TRAM" ? "Ratikka" : v.mode === "RAIL" ? "VR-juna" : "Linja";
+    voxel3dEls.title.textContent = `${prefix} ${v.routeShortName}${v.headsign ? " → " + v.headsign : ""}`;
+    voxel3dEls.speed.textContent = `3D-seuranta · ${v.speedKmh} km/h${v.nextStopName ? " · " + v.nextStopName : ""}`;
+  }
+  document.querySelectorAll("[data-v3d-cam]").forEach((btn) => {
+    btn.classList.toggle("active", btn.dataset.v3dCam === voxel3d.camMode);
+  });
+}
+
+async function start3DTracking(vehicleId) {
+  if (!voxel3d) {
+    showToast("3D-seuranta ei ole käytettävissä tässä selaimessa");
+    return;
+  }
+  const v = state.vehicles.get(vehicleId);
+  if (!v) return;
+  stopFollowingBus();
+  state.tracking3dVehicleId = vehicleId;
+  showToast("Käynnistetään 3D-seuranta…", 1800);
+  try {
+    await voxel3d.start(v, state.effectiveTheme === "dark");
+    voxel3dEls.bar?.classList.remove("hidden");
+    sync3dHud(v);
+    if (!isDesktop()) closeInfoCard();
+    renderVehicles();
+  } catch {
+    state.tracking3dVehicleId = null;
+    showToast("3D-mallin lataus epäonnistui");
+  }
+}
+
+function stop3DTracking(resetCamera = true) {
+  if (!voxel3d?.active && !state.tracking3dVehicleId) return;
+  state.tracking3dVehicleId = null;
+  voxel3d?.stop(resetCamera);
+  voxel3dEls.bar?.classList.add("hidden");
+  renderVehicles();
+  if (state.selectedVehicleId) {
+    const v = state.vehicles.get(state.selectedVehicleId);
+    if (v) renderBusCardContent(v);
+  }
+}
 
 // ============================================================================
 // Utilities & Layout Observers (Zero Overlap on All 5 Viewports)
@@ -863,6 +923,14 @@ function cancelActiveAlarm() {
   state.activeAlarm = null;
   updateAlarmBanner();
   if (state.selectedStopId) updateStopAlarmButton(state.selectedStopId);
+  if (voxel3d?.active && state.tracking3dVehicleId) {
+    const v3d = state.vehicles.get(state.tracking3dVehicleId);
+    if (v3d) {
+      voxel3d.updateVehicle(v3d);
+      sync3dHud(v3d);
+    }
+  }
+
   if (state.selectedVehicleId) {
     const v = state.vehicles.get(state.selectedVehicleId);
     if (v) renderBusCardContent(v);
@@ -1367,6 +1435,9 @@ function setupMapLayers() {
   if (state.activeTrip) {
     drawActiveTripOnMap(state.activeTrip, false);
   }
+  if (voxel3d?.active) {
+    voxel3d.onStyleLoad(state.effectiveTheme === "dark");
+  }
 }
 
 map.on("style.load", setupMapLayers);
@@ -1402,6 +1473,10 @@ map.on("click", (e) => {
 
 map.on("dragstart", () => {
   if (state.followingVehicleId) stopFollowingBus();
+  if (voxel3d?.active && voxel3d.camMode !== "free") {
+    voxel3d.setCamMode("free");
+    sync3dHud();
+  }
 });
 
 function updateWalkLineToStop(stop) {
@@ -1723,6 +1798,8 @@ function renderVehicles() {
     } else {
       updateBusMarkerEntry(entry, v, isSelected, showHalo);
     }
+    entry.el.style.visibility =
+      voxel3d?.active && state.tracking3dVehicleId === v.vehicleId ? "hidden" : "";
   }
 
   for (const [id, entry] of busMarkers.entries()) {
@@ -1748,6 +1825,14 @@ function renderVehicles() {
         center: [followed.lon, followed.lat],
         duration: prefersReducedMotion() ? 0 : 700,
       });
+    }
+  }
+
+  if (voxel3d?.active && state.tracking3dVehicleId) {
+    const v3d = state.vehicles.get(state.tracking3dVehicleId);
+    if (v3d) {
+      voxel3d.updateVehicle(v3d);
+      sync3dHud(v3d);
     }
   }
 
@@ -2499,6 +2584,7 @@ function cycleDirection() {
   const dirs = state.selectedRouteDetails?.directions || [];
   if (dirs.length < 2) return;
   stopFollowingBus();
+  stop3DTracking(false);
   closeInfoCard();
   state.selectedDirection =
     state.selectedDirection === dirs[0].directionId
@@ -2624,6 +2710,7 @@ async function switchCity(cityId, animateMove = true, initialHashState = null) {
   els.stopSearchInput.placeholder = defaults?.stopPlaceholder || city.stopPlaceholder || "Hae pysäkkiä…";
 
   stopFollowingBus();
+  stop3DTracking(false);
   closeInfoCard();
   clearPlannedTrip();
   state.selectedRouteId = null;
@@ -3128,6 +3215,10 @@ function renderBusCardContent(v) {
           ? `<button id="openGoModeBtn" class="btn-primary" type="button">${SVG_ICONS.play}<span>Aloita matka</span></button>`
           : ""
       }
+      <button id="toggle3dBusBtn" class="btn-secondary${state.tracking3dVehicleId === v.vehicleId ? " active" : ""}" type="button">
+        <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l8 4.5v9L12 21l-8-4.5v-9L12 3z"/><path d="M12 12l8-4.5"/><path d="M12 12v9"/><path d="M12 12L4 7.5"/></svg>
+        <span>${state.tracking3dVehicleId === v.vehicleId ? "Poistu 3D" : "3D-seuranta"}</span>
+      </button>
       <button id="toggleFollowBusBtn" class="btn-secondary${isFollowing ? " active" : ""}" type="button">
         ${isFollowing ? SVG_ICONS.check : SVG_ICONS.crosshair}<span>${isFollowing ? "Seurannassa" : "Seuraa"}</span>
       </button>
@@ -3168,6 +3259,14 @@ function renderBusCardContent(v) {
   });
 
   document.getElementById("openGoModeBtn")?.addEventListener("click", () => openGoMode(v.vehicleId));
+
+  document.getElementById("toggle3dBusBtn")?.addEventListener("click", () => {
+    if (state.tracking3dVehicleId === v.vehicleId) {
+      stop3DTracking(true);
+    } else {
+      start3DTracking(v.vehicleId);
+    }
+  });
 
   document.getElementById("toggleFollowBusBtn")?.addEventListener("click", () => {
     if (state.followingVehicleId === v.vehicleId) {
@@ -4848,6 +4947,10 @@ function closeTopmostLayer() {
     closeMobileSheet();
     return true;
   }
+  if (voxel3d?.active) {
+    stop3DTracking(true);
+    return true;
+  }
   return false;
 }
 
@@ -4967,6 +5070,19 @@ els.routeAlertStrip.addEventListener("click", () =>
 // Status Pills
 els.alertsPillBtn.addEventListener("click", () => openAlertsView());
 els.stopFollowBtn.addEventListener("click", stopFollowingBus);
+
+// 3D Voxel Tracking Controls
+voxel3dEls.exitBtn?.addEventListener("click", () => stop3DTracking(true));
+voxel3dEls.svBtn?.addEventListener("click", () => {
+  if (voxel3d?.active) window.open(voxel3d.getStreetViewUrl(), "_blank", "noopener");
+});
+document.querySelectorAll("[data-v3d-cam]").forEach((btn) => {
+  btn.addEventListener("click", () => {
+    if (!voxel3d?.active) return;
+    voxel3d.setCamMode(btn.dataset.v3dCam);
+    sync3dHud();
+  });
+});
 els.cancelAlarmBtn.addEventListener("click", () => {
   cancelActiveAlarm();
   showToast("Muistutus peruttu");

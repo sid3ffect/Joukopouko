@@ -395,6 +395,28 @@
         <div id="infoCardBody" class="info-card-body"></div>
       </section>
 
+      <!-- Compact Floating 3D Vehicle Tracking HUD (Shown only during 3D-seuranta) -->
+      <div id="voxel3dBar" class="voxel3d-bar hidden" role="region" aria-label="3D-seurannan säätimet">
+        <div class="voxel3d-top">
+          <div class="voxel3d-meta">
+            <span id="voxel3dBadge" class="line-badge">5</span>
+            <div class="voxel3d-text">
+              <div id="voxel3dTitle" class="voxel3d-title">Linja 5</div>
+              <div id="voxel3dSpeed" class="voxel3d-sub">3D-seuranta · 0 km/h</div>
+            </div>
+          </div>
+          <button id="exit3dBtn" class="btn-secondary compact" type="button">Poistu 3D</button>
+        </div>
+        <div class="voxel3d-controls">
+          <div class="voxel3d-seg" role="group" aria-label="3D-kamerakulma">
+            <button class="voxel3d-cam-btn active" data-v3d-cam="chase" type="button">Takaa 3D</button>
+            <button class="voxel3d-cam-btn" data-v3d-cam="iso" type="button">Lintu 3D</button>
+            <button class="voxel3d-cam-btn" data-v3d-cam="free" type="button">Vapaa</button>
+          </div>
+          <button id="voxel3dStreetViewBtn" class="voxel3d-sv-btn" type="button" title="Avaa Google Street View tästä kohdasta">Street View ↗</button>
+        </div>
+      </div>
+
       <!-- Floating Map Action Buttons (Dynamically lifted above bottom sheet on mobile) -->
       <div id="mapFabs" class="map-fabs">
         <button id="toggleStopsBtn" class="fab-btn active" type="button" aria-pressed="true" aria-label="Näytä tai piilota pysäkit kartalla" title="Näytä/piilota pysäkit">
@@ -734,6 +756,7 @@
   <script src="./gtfs-rt-decoder.js"></script>
   <script src="./schedule-engine.js"></script>
   <script src="./digitransit.js"></script>
+  <script src="./voxel-3d.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>
