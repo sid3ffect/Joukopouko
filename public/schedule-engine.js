@@ -1,4 +1,4 @@
-// Multi-city client-side GTFS schedule engine (sharded stop buckets + route trip timings).
+// Multi-city client-side GTFS schedule engine (deduplicated sharded stop buckets + vehicle upcoming stops timeline).
 // Zero backend required — works 100% statically on GitHub Pages / Cloudflare Pages.
 (function (root) {
   const TIMEZONE = "Europe/Helsinki";
@@ -82,8 +82,8 @@
       this.cityId = null;
       this.calendarsData = null;
       this.calendarsPromise = null;
-      this.bucketCache = new Map(); // `${cityId}:${bucketIdx}` -> { [stopId]: [[tripId, rIdx, sIdx, hsIdx, seq, depSec], ...] }
-      this.tripTimings = new Map(); // tripId -> [stopId, seq, depSec, ...] (populated lazily from route JSON)
+      this.bucketCache = new Map();
+      this.tripTimings = new Map(); // tripId -> [stopId, seq, depSec, ...]
     }
 
     setCity(cityId) {
@@ -133,18 +133,25 @@
       const bucketCount = this.calendarsData.bucketCount || 128;
       const bIdx = hashStopBucket(stopId, bucketCount);
       const cacheKey = `${cityId}:${bIdx}`;
-      if (this.bucketCache.has(cacheKey)) {
-        return this.bucketCache.get(cacheKey)[stopId] || [];
+
+      let bucketObj = this.bucketCache.get(cacheKey);
+      if (!bucketObj) {
+        try {
+          const res = await fetch(`./data/${encodeURIComponent(cityId)}/stop-buckets/${bIdx}.json`);
+          if (!res.ok) return null;
+          bucketObj = await res.json();
+          this.bucketCache.set(cacheKey, bucketObj);
+        } catch {
+          return null;
+        }
       }
-      try {
-        const res = await fetch(`./data/${encodeURIComponent(cityId)}/stop-buckets/${bIdx}.json`);
-        if (!res.ok) return null;
-        const json = await res.json();
-        this.bucketCache.set(cacheKey, json);
-        return json[stopId] || [];
-      } catch {
-        return null;
+
+      // Supports deduplicated { t, s } format (and legacy flat map)
+      if (bucketObj && bucketObj.t && bucketObj.s) {
+        const rows = bucketObj.s[stopId] || [];
+        return { tripIds: bucketObj.t, rows };
       }
+      return { tripIds: null, rows: (bucketObj && bucketObj[stopId]) || [] };
     }
 
     getActiveServiceSet(dateInfo) {
@@ -219,13 +226,74 @@
       return delay;
     }
 
-    async getStopDepartures(cityId, stopId, liveVehiclesMap, routesById, stopsById, limitPerRoute = 5) {
+    // Upcoming stops timeline for a live bus card (#10)
+    getVehicleUpcomingStops(vehicle, stopsById, limit = 5) {
+      if (!vehicle || !vehicle.tripId) return [];
+      const flat = this.tripTimings.get(vehicle.tripId);
+      if (!flat || flat.length === 0) return [];
+
+      let startOffset = -1;
+      if (vehicle.currentStopSequence != null) {
+        for (let i = 0; i < flat.length; i += 3) {
+          if (flat[i + 1] >= vehicle.currentStopSequence) {
+            startOffset = i;
+            break;
+          }
+        }
+      }
+      if (startOffset === -1 && vehicle.stopId) {
+        for (let i = 0; i < flat.length; i += 3) {
+          if (flat[i] === vehicle.stopId) {
+            startOffset = i;
+            break;
+          }
+        }
+      }
+      if (startOffset === -1) return [];
+
+      const delaySec = this.estimateTripDelaySeconds(vehicle, stopsById) || 0;
+      const nowInfo = getHelsinkiDateInfo(new Date());
+      let nowSec = nowInfo.secondsSinceMidnight;
+      if (flat[startOffset + 2] >= 86400 && nowSec < 18000) nowSec += 86400;
+
+      const out = [];
+      for (let i = startOffset; i < flat.length && out.length < limit; i += 3) {
+        const stopId = flat[i];
+        const seq = flat[i + 1];
+        const schedSec = flat[i + 2];
+        const estSec = schedSec + delaySec;
+        const stopObj = stopsById.get(stopId);
+        const mins = Math.max(0, Math.round((estSec - nowSec) / 60));
+        out.push({
+          stopId,
+          stopName: stopObj ? stopObj.name : stopId,
+          seq,
+          minutesUntil: mins,
+          estimatedTime: formatSecondsHHMM(estSec),
+          scheduledTime: formatSecondsHHMM(schedSec),
+          isTerminus: i === flat.length - 3,
+          isNext: i === startOffset,
+        });
+      }
+      return out;
+    }
+
+    async getStopDepartures(
+      cityId,
+      stopId,
+      liveVehiclesMap,
+      routesById,
+      stopsById,
+      limitPerRoute = 5,
+      routeFilter = null
+    ) {
       const stop = stopsById.get(stopId);
       if (!stop) return null;
 
-      const rawDeps = await this.loadStopBucket(cityId, stopId);
-      if (!rawDeps || !this.calendarsData) return null;
+      const bucketData = await this.loadStopBucket(cityId, stopId);
+      if (!bucketData || !this.calendarsData) return null;
 
+      const { tripIds, rows } = bucketData;
       const now = new Date();
       const todayInfo = getHelsinkiDateInfo(now);
       const yesterdayInfo = getHelsinkiDateInfo(new Date(now.getTime() - 86400 * 1000));
@@ -242,9 +310,11 @@
       const nowSec = todayInfo.secondsSinceMidnight;
       const upcoming = [];
 
-      for (const tuple of rawDeps) {
-        // [tripId, routeIdx, serviceIdx, headsignIdx, seq, depSec]
-        const [tripId, routeIdx, serviceIdx, headsignIdx, seq, depSec] = tuple;
+      for (const tuple of rows) {
+        const [rawTripRef, routeIdx, serviceIdx, headsignIdx, seq, depSec] = tuple;
+        const tripId = tripIds ? tripIds[rawTripRef] : rawTripRef;
+        const routeId = this.calendarsData.routeIds[routeIdx];
+        if (routeFilter && routeId !== routeFilter) continue;
 
         let effectiveDepSec = null;
         if (todayServices.has(serviceIdx)) {
@@ -275,7 +345,6 @@
         const minutesUntil = Math.round((estimatedSec - nowSec) / 60);
         if (minutesUntil < -1 || minutesUntil > 360) continue;
 
-        const routeId = this.calendarsData.routeIds[routeIdx];
         const route = routesById.get(routeId);
         const headsign = this.calendarsData.headsigns[headsignIdx] || route?.longName || "";
 
@@ -313,9 +382,10 @@
       }
 
       const byRoute = [...grouped.values()].sort(naturalRouteSort);
-      return { stop, byRoute };
+      return { stop, byRoute, next: upcoming[0] || null };
     }
   }
 
   root.ScheduleEngine = ScheduleEngine;
+  root.haversineMeters = haversineMeters;
 })(typeof window !== "undefined" ? window : globalThis);

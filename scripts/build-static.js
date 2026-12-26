@@ -147,8 +147,12 @@ async function buildCity(city, forceRefresh) {
     calendarDatesObj[sIdx] = obj;
   }
 
-  // Partition stop departures into 64 small buckets & collect compact trip timings per route
-  const stopBuckets = Array.from({ length: STOP_BUCKET_COUNT }, () => ({}));
+  // Partition stop departures into 128 small deduplicated buckets ({ t: [...tripIds], s: { [stopId]: [...] } })
+  const stopBuckets = Array.from({ length: STOP_BUCKET_COUNT }, () => ({
+    t: [],
+    tMap: new Map(),
+    s: {},
+  }));
   const tripsByRoute = new Map(); // routeId -> { [tripId]: [stopId, seq, depSec, ...] }
 
   for (const [tripId, trip] of gtfs.trips.entries()) {
@@ -170,13 +174,19 @@ async function buildCity(city, forceRefresh) {
 
       const bIdx = hashStopBucket(st.stopId);
       const bucket = stopBuckets[bIdx];
-      let arr = bucket[st.stopId];
+      let tIdx = bucket.tMap.get(tripId);
+      if (tIdx === undefined) {
+        tIdx = bucket.t.length;
+        bucket.t.push(tripId);
+        bucket.tMap.set(tripId, tIdx);
+      }
+      let arr = bucket.s[st.stopId];
       if (!arr) {
         arr = [];
-        bucket[st.stopId] = arr;
+        bucket.s[st.stopId] = arr;
       }
-      // Tuple per stop departure: [tripId, routeIdx, serviceIdx, headsignIdx, seq, depSec]
-      arr.push([tripId, rIdx, sIdx, hsIdx, st.seq, st.depSec]);
+      // Tuple per stop departure: [tripIdIdx, routeIdx, serviceIdx, headsignIdx, seq, depSec]
+      arr.push([tIdx, rIdx, sIdx, hsIdx, st.seq, st.depSec]);
     }
 
     let rMap = tripsByRoute.get(trip.routeId);
@@ -234,11 +244,11 @@ async function buildCity(city, forceRefresh) {
     })
   );
 
-  // 4. Write 64 compact stop buckets
+  // 4. Write compact deduplicated stop buckets
   let maxBucketKb = 0;
   let totalBucketKb = 0;
   for (let i = 0; i < STOP_BUCKET_COUNT; i++) {
-    const json = JSON.stringify(stopBuckets[i]);
+    const json = JSON.stringify({ t: stopBuckets[i].t, s: stopBuckets[i].s });
     const kb = Buffer.byteLength(json) / 1024;
     if (kb > maxBucketKb) maxBucketKb = kb;
     totalBucketKb += kb;
