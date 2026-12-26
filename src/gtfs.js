@@ -211,6 +211,8 @@ class GtfsStore {
         longName: cols[h.route_long_name] || "",
         color: cols[h.route_color] ? `#${cols[h.route_color]}` : "#E6007E",
         mode: isTram ? "TRAM" : "BUS",
+        bikesAllowed: h.bikes_allowed !== undefined && cols[h.bikes_allowed] === "1",
+        wheelchairAccessible: false,
       });
     });
 
@@ -230,9 +232,10 @@ class GtfsStore {
       });
     });
 
-    // 4. Trips (only relevant services + track shapes we actually need)
+    // 4. Trips (only relevant services + track shapes & accessibility metadata)
     const trips = new Map();
     const neededShapes = new Set();
+    const routeAccessStats = new Map(); // routeId -> { total, wc, bikes }
     forEachCsvRow(readTxt("trips.txt"), (cols, h) => {
       const tripId = cols[h.trip_id];
       const serviceId = cols[h.service_id];
@@ -241,6 +244,16 @@ class GtfsStore {
       if (filterByWindow && !relevantServices.has(serviceId)) return;
       const shapeId = cols[h.shape_id] || "";
       if (shapeId) neededShapes.add(shapeId);
+      const wc = h.wheelchair_accessible !== undefined && cols[h.wheelchair_accessible] === "1";
+      const bk = h.bikes_allowed !== undefined && cols[h.bikes_allowed] === "1";
+      let st = routeAccessStats.get(routeId);
+      if (!st) {
+        st = { total: 0, wc: 0, bikes: 0 };
+        routeAccessStats.set(routeId, st);
+      }
+      st.total++;
+      if (wc) st.wc++;
+      if (bk) st.bikes++;
       trips.set(tripId, {
         id: tripId,
         routeId,
@@ -250,6 +263,13 @@ class GtfsStore {
         shapeId,
       });
     });
+
+    for (const [rId, st] of routeAccessStats.entries()) {
+      const r = routes.get(rId);
+      if (!r || st.total === 0) continue;
+      if (st.wc > 0) r.wheelchairAccessible = true;
+      if (st.bikes > 0) r.bikesAllowed = true;
+    }
 
     // 5. Shapes (only shapes referenced by kept trips)
     const rawShapes = new Map();

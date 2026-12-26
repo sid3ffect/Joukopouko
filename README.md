@@ -1,12 +1,16 @@
-# Jouko – Reaaliaikainen bussiseuranta (Lappeenranta, Lahti, Jyväskylä & Tampere)
+# Jouko – Reaaliaikainen joukkoliikenneseuranta (10 kaupunkia + VR-junat)
 
-Kevyt, 100 % staattinen PWA-verkkosovellus **Lappeenrannan (Jouko)**, **Lahden (LSL)**, **Jyväskylän (Linkki)** ja **Tampereen (Nysse)** joukkoliikenteen reaaliaikaiseen GPS-seurantaan. Toimii suoraan **GitHub Pagesissa** (ja Cloudflare Pagesissa) ilman omaa taustapalvelinta tai API-avaimia.
+Kevyt, 100 % staattinen PWA-verkkosovellus **10 suomalaisen kaupungin** joukkoliikenteen (**Lappeenranta, Lahti, Jyväskylä, Tampere, Oulu, Kuopio, Joensuu, Kouvola, Kotka, Mikkeli**) sekä **VR-junien** reaaliaikaiseen GPS-seurantaan. Toimii suoraan **GitHub Pagesissa** (ja Cloudflare Pagesissa) ilman omaa taustapalvelinta tai API-avaimia.
 
-## Miten se toimii?
+## Keskeiset ominaisuudet
 
-- **Kaupungin valinta:** Vasemman yläkulman `☰`-valikosta voi vaihtaa Lappeenrannan, Lahden, Jyväskylän ja Tampereen välillä. Valinta tallentuu automaattisesti laitteen `localStorage`-muistiin.
-- **Live-GPS:** Selain yhdistää suoraan Digitransitin avoimeen MQTT-palvelimeen (`wss://mqtt.digitransit.fi`) ja purkaa GTFS-RT Protobuf -sijaintiviestit suoraan selaimessa.
-- **Linjat, pysäkit ja aikataulut:** Build-vaihe (`npm run build`) lataa kaupunkien avoimet GTFS-paketit (`225.zip`, `223.zip`, `209.zip`, `gtfs_tampere.zip`) ja generoi nopeat staattiset JSON-tiedostot `dist/data/`-kansioon.
+- **10 kaupunkia + VR-junat:** Vasemman yläkulman `☰`-valikosta voi vaihtaa kaupunkia (tallentuu laitteen `localStorage`-muistiin) ja kytkeä päälle **🚆 Näytä VR-junat kartalla** -kerroksen.
+- **Live-GPS & suosikkilinjat:** Selain yhdistää suoraan Digitransitin avoimeen MQTT-palvelimeen (`wss://mqtt.digitransit.fi`) ja purkaa GTFS-RT Protobuf -sijaintiviestit selaimessa. **`★ Omat suosikkilinjat`** näyttää kartalla kerralla vain omat tähditetyt arkilinjat.
+- **"Ehditkö pysäkille?" -kävelyarvio:** GPS päällä pysäkkikortti laskee kävelyajan pysäkille, piirtää katkoviivan kartalle ja kertoo suoraan ehditkö seuraavaan vuoroon.
+- **Lähtö- ja jää pois -hälytykset + GO-tila:** Pysäkkikortin `🔔`-napista voi asettaa lähtöhälytyksen, ja bussikortin pysäkkiaikajanasta voi asettaa jää pois -hälytyksen (ääni + tärinä + *Screen Wake Lock*). **`▶ GO`** avaa häiriöttömän matkanäkymän ja **`Jaa`** jakaa bussin live-linkin ja ETA:n.
+- **Pysäkkinäyttö-tila (Wallboard):** Pysäkkikortin `🖥`-nappi (tai `#taulu=<stopId>`) avaa tumman, suuritekstisen ja automaattisesti päivittyvän pysäkkiaikataulunäytön.
+- **Esteettömyys & polkupyörät:** GTFS-datan `♿`- ja `🚲`-tiedot näytetään linjalistassa ja bussikorteissa.
+- **Linjat, pysäkit ja aikataulut:** Build-vaihe (`npm run build`) lataa kaupunkien avoimet GTFS-paketit ja generoi nopeat staattiset JSON-tiedostot `dist/data/`-kansioon.
 
 ## Paikallinen käyttö
 

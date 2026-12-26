@@ -47,7 +47,83 @@ const DEFAULT_CITIES = [
     routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 3, Hervanta)...",
     addressPlaceholder: "Kirjoita osoite (esim. Hämeenkatu 10)...",
   },
+  {
+    id: "oulu",
+    name: "Oulu",
+    brandSubtitle: "Oulun joukkoliikenne (OSL)",
+    authorityName: "OSL",
+    mqttTopic: "/gtfsrt/vp/OULU/#",
+    center: [25.4719, 65.0121],
+    zoom: 12.3,
+    stopPlaceholder: "Kirjoita pysäkin nimi (esim. Rotuaari, Yliopisto, Tuira)...",
+    routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 2, Yliopisto)...",
+    addressPlaceholder: "Kirjoita osoite (esim. Kirkkokatu 10)...",
+  },
+  {
+    id: "kuopio",
+    name: "Kuopio",
+    brandSubtitle: "Kuopion seudun joukkoliikenne (Vilkku)",
+    authorityName: "Vilkku",
+    mqttTopic: "/gtfsrt/vp/Kuopio/#",
+    center: [27.6782, 62.8924],
+    zoom: 12.5,
+    stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, KYS, Petonen)...",
+    routePlaceholder: "Hae linjaa tai määränpäätä (esim. 4, 5, Petonen)...",
+    addressPlaceholder: "Kirjoita osoite (esim. Kauppakatu 20)...",
+  },
+  {
+    id: "joensuu",
+    name: "Joensuu",
+    brandSubtitle: "Joensuun seudun joukkoliikenne (JOJO)",
+    authorityName: "JOJO",
+    mqttTopic: "/gtfsrt/vp/Joensuu/#",
+    center: [29.7636, 62.601],
+    zoom: 12.5,
+    stopPlaceholder: "Kirjoita pysäkin nimi (esim. Keskusta, Rantakylä, Yliopisto)...",
+    routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 2, Rantakylä)...",
+    addressPlaceholder: "Kirjoita osoite (esim. Siltakatu 10)...",
+  },
+  {
+    id: "kouvola",
+    name: "Kouvola",
+    brandSubtitle: "Kouvolan joukkoliikenne (Koutsi)",
+    authorityName: "Koutsi",
+    mqttTopic: "/gtfsrt/vp/Kouvola/#",
+    center: [26.7042, 60.8679],
+    zoom: 12.5,
+    stopPlaceholder: "Kirjoita pysäkin nimi (esim. Matkakeskus, Kuusankoski, Veturi)...",
+    routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 2, Veturi)...",
+    addressPlaceholder: "Kirjoita osoite (esim. Kouvolankatu 15)...",
+  },
+  {
+    id: "kotka",
+    name: "Kotka",
+    brandSubtitle: "Kotkan seudun liikenne",
+    authorityName: "Kotka",
+    mqttTopic: "/gtfsrt/vp/Kotka/#",
+    center: [26.9458, 60.4664],
+    zoom: 12.4,
+    stopPlaceholder: "Kirjoita pysäkin nimi (esim. Kotkansaari, Karhula, Mussalo)...",
+    routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 12, Karhula)...",
+    addressPlaceholder: "Kirjoita osoite (esim. Keskuskatu 10)...",
+  },
+  {
+    id: "mikkeli",
+    name: "Mikkeli",
+    brandSubtitle: "Mikkelin joukkoliikenne (Wali)",
+    authorityName: "Wali",
+    mqttTopic: "/gtfsrt/vp/Mikkeli/#",
+    center: [27.2721, 61.6887],
+    zoom: 12.7,
+    stopPlaceholder: "Kirjoita pysäkin nimi (esim. Hallitustori, Matkakeskus, Rantakylä)...",
+    routePlaceholder: "Hae linjaa tai määränpäätä (esim. 1, 2, Rantakylä)...",
+    addressPlaceholder: "Kirjoita osoite (esim. Porrassalmenkatu 20)...",
+  },
 ];
+
+const FAVORITES_VIEW_ID = "__favorites__";
+const VR_MQTT_TOPIC = "/gtfsrt/vp/digitraffic/#";
+const VR_RADIUS_METERS = 65000;
 
 const STORAGE_KEYS = {
   city: "jouko_selected_city",
@@ -55,6 +131,7 @@ const STORAGE_KEYS = {
   favRoutes: "jouko_fav_routes_v1",
   favStops: "jouko_fav_stops_v1",
   theme: "jouko_theme_v1",
+  showTrains: "jouko_show_trains_v1",
 };
 
 const MAP_STYLES = {
@@ -82,31 +159,23 @@ function writeJsonStorage(key, val) {
   try {
     localStorage.setItem(key, JSON.stringify(val));
   } catch {
-    // Ignore storage quota/private-mode errors
-  }
-}
-
-function getSavedCityId() {
-  try {
-    return localStorage.getItem(STORAGE_KEYS.city) || "lappeenranta";
-  } catch {
-    return "lappeenranta";
-  }
-}
-
-function saveCityId(cityId) {
-  try {
-    localStorage.setItem(STORAGE_KEYS.city, cityId);
-  } catch {
     // Ignore
   }
 }
 
-function getSavedTheme() {
+function getSavedString(key, fallback) {
   try {
-    return localStorage.getItem(STORAGE_KEYS.theme) || "auto";
+    return localStorage.getItem(key) || fallback;
   } catch {
-    return "auto";
+    return fallback;
+  }
+}
+
+function saveString(key, val) {
+  try {
+    localStorage.setItem(key, val);
+  } catch {
+    // Ignore
   }
 }
 
@@ -118,8 +187,9 @@ function resolveEffectiveTheme(choice) {
 }
 
 const initialCityObj =
-  DEFAULT_CITIES.find((c) => c.id === getSavedCityId()) || DEFAULT_CITIES[0];
-const initialThemeChoice = getSavedTheme();
+  DEFAULT_CITIES.find((c) => c.id === getSavedString(STORAGE_KEYS.city, "lappeenranta")) ||
+  DEFAULT_CITIES[0];
+const initialThemeChoice = getSavedString(STORAGE_KEYS.theme, "auto");
 const initialEffectiveTheme = resolveEffectiveTheme(initialThemeChoice);
 document.documentElement.dataset.theme = initialEffectiveTheme;
 
@@ -129,6 +199,7 @@ const state = {
   dataGeneratedAt: null,
   themeChoice: initialThemeChoice,
   effectiveTheme: initialEffectiveTheme,
+  showTrains: getSavedString(STORAGE_KEYS.showTrains, "0") === "1",
   routes: [],
   routesById: new Map(),
   routesByShortName: new Map(),
@@ -136,24 +207,29 @@ const state = {
   stops: [],
   stopsById: new Map(),
   vehicles: new Map(),
-  selectedRouteId: null,
+  selectedRouteId: null, // null | FAVORITES_VIEW_ID | routeId
   selectedRouteDetails: null,
   selectedDirection: "all",
   selectedVehicleId: null,
   followingVehicleId: null,
   selectedStopId: null,
+  goVehicleId: null,
+  boardStopId: null,
+  activeAlarm: null, // { type: 'getoff', vehicleId, tripId, stopId, stopName, seq, lat, lon } | { type: 'departure', cityId, stopId, stopName, triggerMin }
+  wakeLock: null,
   showAllStops: true,
   onlyActiveRoutes: false,
   routePlaces: readJsonStorage(STORAGE_KEYS.places, {}),
-  favRoutes: readJsonStorage(STORAGE_KEYS.favRoutes, {}), // { [cityId]: [routeId, ...] }
-  favStops: readJsonStorage(STORAGE_KEYS.favStops, {}), // { [cityId]: [stopId, ...] }
-  placeNearestEta: new Map(), // placeId -> { stopId, stopName, distM, mins, realtime }
+  favRoutes: readJsonStorage(STORAGE_KEYS.favRoutes, {}),
+  favStops: readJsonStorage(STORAGE_KEYS.favStops, {}),
+  placeNearestEta: new Map(),
   activePlaceId: null,
   userPos: null,
   suggestedCityId: null,
   dismissedCitySuggest: false,
   mqttConnected: false,
   subscribedTopic: null,
+  trainsSubscribed: false,
   mapLoaded: false,
   cityLoadSeq: 0,
 };
@@ -163,6 +239,8 @@ const els = {
   menuOverlay: document.getElementById("menuOverlay"),
   closeMenuBtn: document.getElementById("closeMenuBtn"),
   cityList: document.getElementById("cityList"),
+  toggleTrainsBtn: document.getElementById("toggleTrainsBtn"),
+  toggleTrainsPill: document.getElementById("toggleTrainsPill"),
   dataUpdatedText: document.getElementById("dataUpdatedText"),
   offlineBanner: document.getElementById("offlineBanner"),
   brandBtn: document.getElementById("brandBtn"),
@@ -177,6 +255,9 @@ const els = {
   directionSwapText: document.getElementById("directionSwapText"),
   clearRouteBtn: document.getElementById("clearRouteBtn"),
   routeChipsStrip: document.getElementById("routeChipsStrip"),
+  alarmBanner: document.getElementById("alarmBanner"),
+  alarmBannerText: document.getElementById("alarmBannerText"),
+  cancelAlarmBtn: document.getElementById("cancelAlarmBtn"),
   followBanner: document.getElementById("followBanner"),
   followBannerText: document.getElementById("followBannerText"),
   stopFollowBtn: document.getElementById("stopFollowBtn"),
@@ -188,6 +269,8 @@ const els = {
   infoCardHandle: document.getElementById("infoCardHandle"),
   infoCardTitle: document.getElementById("infoCardTitle"),
   infoCardSubtitle: document.getElementById("infoCardSubtitle"),
+  infoCardAlarmBtn: document.getElementById("infoCardAlarmBtn"),
+  infoCardBoardBtn: document.getElementById("infoCardBoardBtn"),
   infoCardFavBtn: document.getElementById("infoCardFavBtn"),
   infoCardBody: document.getElementById("infoCardBody"),
   closeInfoCardBtn: document.getElementById("closeInfoCardBtn"),
@@ -213,6 +296,21 @@ const els = {
   placeAddressInput: document.getElementById("placeAddressInput"),
   placeUseGpsBtn: document.getElementById("placeUseGpsBtn"),
   placeResultsList: document.getElementById("placeResultsList"),
+  goOverlay: document.getElementById("goOverlay"),
+  goLineBadge: document.getElementById("goLineBadge"),
+  goTitle: document.getElementById("goTitle"),
+  goStatus: document.getElementById("goStatus"),
+  closeGoBtn: document.getElementById("closeGoBtn"),
+  goHero: document.getElementById("goHero"),
+  goStopsList: document.getElementById("goStopsList"),
+  goWakeLockBtn: document.getElementById("goWakeLockBtn"),
+  goShareBtn: document.getElementById("goShareBtn"),
+  boardOverlay: document.getElementById("boardOverlay"),
+  boardStopName: document.getElementById("boardStopName"),
+  boardMeta: document.getElementById("boardMeta"),
+  boardClock: document.getElementById("boardClock"),
+  closeBoardBtn: document.getElementById("closeBoardBtn"),
+  boardRows: document.getElementById("boardRows"),
   toast: document.getElementById("toast"),
 };
 
@@ -233,7 +331,7 @@ const map = new maplibregl.Map({
 map.addControl(
   new maplibregl.AttributionControl({
     compact: true,
-    customAttribution: "Live GPS: Digitransit / Waltti",
+    customAttribution: "Live GPS: Digitransit / Waltti / Digitraffic",
   }),
   "bottom-left"
 );
@@ -248,15 +346,17 @@ let placeSearchTimer = null;
 let mqttClient = null;
 let userMarker = null;
 let stopRefreshTimer = null;
+let boardRefreshTimer = null;
+let boardClockTimer = null;
 let toastTimer = null;
 let renderScheduled = false;
 let animFrameId = null;
 
-function showToast(msg) {
+function showToast(msg, duration = 2800) {
   els.toast.textContent = msg;
   els.toast.classList.remove("hidden");
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => els.toast.classList.add("hidden"), 2600);
+  toastTimer = setTimeout(() => els.toast.classList.add("hidden"), duration);
 }
 
 function escapeHtml(str) {
@@ -280,7 +380,204 @@ function formatDistance(meters) {
   return `${(meters / 1000).toFixed(1)} km`;
 }
 
-// Theme Management (#9 Dark Mode)
+// Screen Wake Lock API (for GO Mode, Alarms, and Wallboard Mode)
+async function setWakeLock(enable) {
+  if (!("wakeLock" in navigator)) return false;
+  try {
+    if (enable && !state.wakeLock) {
+      state.wakeLock = await navigator.wakeLock.request("screen");
+      state.wakeLock.addEventListener("release", () => {
+        state.wakeLock = null;
+        syncWakeLockButton();
+      });
+    } else if (!enable && state.wakeLock) {
+      await state.wakeLock.release();
+      state.wakeLock = null;
+    }
+  } catch {
+    state.wakeLock = null;
+  }
+  syncWakeLockButton();
+  return Boolean(state.wakeLock);
+}
+
+function syncWakeLockButton() {
+  if (!els.goWakeLockBtn) return;
+  const active = Boolean(state.wakeLock);
+  els.goWakeLockBtn.classList.toggle("active", active);
+  els.goWakeLockBtn.textContent = active ? "☀ Näyttö pidetään päällä ✓" : "☀ Pidä näyttö päällä";
+}
+
+// Crisp 3-Tone Web Audio Chime + Vibration + Optional Notification (#3)
+function triggerAlarmAlert(title, body) {
+  try {
+    const AudioCtx = window.AudioContext || window.webkitAudioContext;
+    if (AudioCtx) {
+      const ctx = new AudioCtx();
+      const notes = [659.25, 880, 1046.5];
+      notes.forEach((freq, idx) => {
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.type = "sine";
+        osc.frequency.value = freq;
+        gain.gain.setValueAtTime(0.001, ctx.currentTime + idx * 0.16);
+        gain.gain.exponentialRampToValueAtTime(0.22, ctx.currentTime + idx * 0.16 + 0.03);
+        gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + idx * 0.16 + 0.25);
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        osc.start(ctx.currentTime + idx * 0.16);
+        osc.stop(ctx.currentTime + idx * 0.16 + 0.28);
+      });
+    }
+  } catch {
+    // Ignore audio restriction errors
+  }
+
+  if (navigator.vibrate) {
+    navigator.vibrate([260, 120, 260, 120, 420]);
+  }
+
+  if ("Notification" in window && Notification.permission === "granted") {
+    try {
+      new Notification(title, { body, icon: "./icons/icon-192.png" });
+    } catch {
+      // Ignore
+    }
+  }
+
+  showToast(`🔔 ${title} — ${body}`, 6500);
+}
+
+function requestNotificationPermissionQuietly() {
+  if ("Notification" in window && Notification.permission === "default") {
+    Notification.requestPermission().catch(() => {});
+  }
+}
+
+function updateAlarmBanner() {
+  const a = state.activeAlarm;
+  if (!a) {
+    els.alarmBanner.classList.add("hidden");
+    if (!state.goVehicleId && !state.boardStopId) setWakeLock(false);
+    return;
+  }
+  els.alarmBanner.classList.remove("hidden");
+  if (a.type === "getoff") {
+    els.alarmBannerText.textContent = `🔔 Jää pois: ${a.stopName}`;
+  } else if (a.type === "departure") {
+    els.alarmBannerText.textContent = `🔔 Lähtömuistutus: ${a.stopName} (${a.triggerMin} min)`;
+  }
+}
+
+function cancelActiveAlarm() {
+  state.activeAlarm = null;
+  updateAlarmBanner();
+  if (state.selectedStopId) updateStopAlarmButton(state.selectedStopId);
+  if (state.selectedVehicleId) {
+    const v = state.vehicles.get(state.selectedVehicleId);
+    if (v) renderBusCardContent(v);
+  }
+  if (state.goVehicleId) renderGoOverlay();
+}
+
+function armGetOffAlarm(vehicle, stopItem) {
+  requestNotificationPermissionQuietly();
+  const stopObj = state.stopsById.get(stopItem.stopId);
+  state.activeAlarm = {
+    type: "getoff",
+    vehicleId: vehicle.vehicleId,
+    tripId: vehicle.tripId,
+    stopId: stopItem.stopId,
+    stopName: stopItem.stopName,
+    seq: stopItem.seq,
+    lat: stopObj?.lat || null,
+    lon: stopObj?.lon || null,
+  };
+  setWakeLock(true);
+  updateAlarmBanner();
+  showToast(`🔔 Jää pois -hälytys asetettu: ${stopItem.stopName}`);
+  if (state.selectedVehicleId === vehicle.vehicleId) renderBusCardContent(vehicle);
+  if (state.goVehicleId === vehicle.vehicleId) renderGoOverlay();
+}
+
+function armDepartureAlarm(stopId) {
+  const stop = state.stopsById.get(stopId);
+  if (!stop) return;
+  if (state.activeAlarm?.type === "departure" && state.activeAlarm.stopId === stopId) {
+    cancelActiveAlarm();
+    showToast("Lähtömuistutus poistettu");
+    return;
+  }
+  requestNotificationPermissionQuietly();
+  let triggerMin = 3;
+  if (state.userPos) {
+    const distM = window.haversineMeters(state.userPos[1], state.userPos[0], stop.lat, stop.lon);
+    const walkMin = Math.max(1, Math.round(distM / 75));
+    if (walkMin <= 15) triggerMin = walkMin + 1;
+  }
+  state.activeAlarm = {
+    type: "departure",
+    cityId: state.currentCity.id,
+    stopId: stop.id,
+    stopName: stop.name,
+    triggerMin,
+  };
+  setWakeLock(true);
+  updateAlarmBanner();
+  updateStopAlarmButton(stop.id);
+  showToast(`🔔 Muistutus asetettu: ${stop.name} (${triggerMin} min ennen lähtöä)`);
+}
+
+function evaluateGetOffAlarm(v) {
+  const a = state.activeAlarm;
+  if (!a || a.type !== "getoff" || a.vehicleId !== v.vehicleId) return;
+
+  let triggered = false;
+  if (v.currentStopSequence != null && a.seq != null && v.currentStopSequence >= a.seq - 1) {
+    triggered = true;
+  }
+  if (!triggered && a.lat && a.lon) {
+    const distM = window.haversineMeters(v.lat, v.lon, a.lat, a.lon);
+    if (distM <= 350) triggered = true;
+  }
+  if (triggered) {
+    const stopName = a.stopName;
+    state.activeAlarm = null;
+    updateAlarmBanner();
+    triggerAlarmAlert("Valmistaudu jäämään pois!", `Seuraavana ${stopName} (Linja ${v.routeShortName})`);
+    if (state.goVehicleId) renderGoOverlay();
+  }
+}
+
+async function evaluateDepartureAlarm() {
+  const a = state.activeAlarm;
+  if (!a || a.type !== "departure") return;
+  const data = await scheduleEngine.getStopDepartures(
+    a.cityId,
+    a.stopId,
+    state.vehicles,
+    state.routesById,
+    state.stopsById,
+    1
+  );
+  const next = data?.next;
+  if (next && next.minutesUntil <= a.triggerMin) {
+    const stopName = a.stopName;
+    state.activeAlarm = null;
+    updateAlarmBanner();
+    if (state.selectedStopId === a.stopId) updateStopAlarmButton(a.stopId);
+    triggerAlarmAlert(
+      "Aika lähteä pysäkille!",
+      `Linja ${next.routeShortName} lähtee pysäkiltä ${stopName} ${next.minutesUntil === 0 ? "nyt" : `${next.minutesUntil} min kuluttua`}`
+    );
+  }
+}
+
+setInterval(() => {
+  if (state.activeAlarm?.type === "departure") evaluateDepartureAlarm();
+}, 12000);
+
+// Theme Management
 function syncThemeButtons() {
   document.querySelectorAll(".theme-seg-btn").forEach((btn) => {
     btn.classList.toggle("active", btn.dataset.themeChoice === state.themeChoice);
@@ -289,11 +586,7 @@ function syncThemeButtons() {
 
 function applyTheme(choice, reloadMapStyle = true) {
   state.themeChoice = choice;
-  try {
-    localStorage.setItem(STORAGE_KEYS.theme, choice);
-  } catch {
-    // Ignore
-  }
+  saveString(STORAGE_KEYS.theme, choice);
   const nextEffective = resolveEffectiveTheme(choice);
   const changed = nextEffective !== state.effectiveTheme;
   state.effectiveTheme = nextEffective;
@@ -315,13 +608,48 @@ if (window.matchMedia) {
 }
 syncThemeButtons();
 
-// Favorites Helpers (#1)
+// VR Trains Toggle (#8)
+function syncTrainsToggleUi() {
+  els.toggleTrainsBtn.classList.toggle("active", state.showTrains);
+  els.toggleTrainsBtn.setAttribute("aria-pressed", String(state.showTrains));
+  els.toggleTrainsPill.textContent = state.showTrains ? "Päällä" : "Pois";
+}
+
+function setShowTrains(enabled) {
+  state.showTrains = enabled;
+  saveString(STORAGE_KEYS.showTrains, enabled ? "1" : "0");
+  syncTrainsToggleUi();
+
+  if (!enabled) {
+    if (mqttClient && state.trainsSubscribed) {
+      mqttClient.unsubscribe(VR_MQTT_TOPIC);
+      state.trainsSubscribed = false;
+    }
+    for (const [id, v] of state.vehicles.entries()) {
+      if (v.mode === "RAIL") state.vehicles.delete(id);
+    }
+    renderVehicles();
+  } else {
+    if (mqttClient && state.mqttConnected && !state.trainsSubscribed) {
+      mqttClient.subscribe(VR_MQTT_TOPIC, { qos: 0 });
+      state.trainsSubscribed = true;
+    }
+    showToast("🚆 VR-junat näkyvissä kartalla (65 km säteellä)");
+  }
+}
+syncTrainsToggleUi();
+
+// Favorites Helpers
+function getFavoriteRouteIds(cityId) {
+  return state.favRoutes[cityId] || [];
+}
+
 function isFavoriteRoute(cityId, routeId) {
-  return (state.favRoutes[cityId] || []).includes(routeId);
+  return getFavoriteRouteIds(cityId).includes(routeId);
 }
 
 function toggleFavoriteRoute(cityId, routeId) {
-  const list = new Set(state.favRoutes[cityId] || []);
+  const list = new Set(getFavoriteRouteIds(cityId));
   if (list.has(routeId)) list.delete(routeId);
   else list.add(routeId);
   state.favRoutes[cityId] = [...list];
@@ -342,7 +670,7 @@ function toggleFavoriteStop(cityId, stopId) {
   return added;
 }
 
-// Setup WebGL Route, Arrow, Stop, and Stop Label Layers (re-runs safely after dark/light style switch!)
+// Setup WebGL Route, Walk-Line, Arrow, Stop, and Stop Label Layers
 function setupMapLayers() {
   state.mapLoaded = true;
   const isDark = state.effectiveTheme === "dark";
@@ -350,14 +678,26 @@ function setupMapLayers() {
   const labelHalo = isDark ? "rgba(15, 23, 42, 0.92)" : "rgba(255, 255, 255, 0.95)";
   const routeColor = isDark ? "#f43f8e" : "#E6007E";
 
-  if (!map.getSource("route-lines")) {
-    map.addSource("route-lines", { type: "geojson", data: emptyFeatureCollection() });
+  for (const srcId of ["route-lines", "route-stops", "all-stops", "walk-line"]) {
+    if (!map.getSource(srcId)) {
+      map.addSource(srcId, { type: "geojson", data: emptyFeatureCollection() });
+    }
   }
-  if (!map.getSource("route-stops")) {
-    map.addSource("route-stops", { type: "geojson", data: emptyFeatureCollection() });
-  }
-  if (!map.getSource("all-stops")) {
-    map.addSource("all-stops", { type: "geojson", data: emptyFeatureCollection() });
+
+  // Walking dashed line from user GPS to selected stop (#2)
+  if (!map.getLayer("walk-line-layer")) {
+    map.addLayer({
+      id: "walk-line-layer",
+      type: "line",
+      source: "walk-line",
+      layout: { "line-cap": "round" },
+      paint: {
+        "line-color": "#2563eb",
+        "line-width": 3.5,
+        "line-dasharray": [2, 2],
+        "line-opacity": 0.9,
+      },
+    });
   }
 
   if (!map.getLayer("route-lines-primary")) {
@@ -369,12 +709,11 @@ function setupMapLayers() {
       paint: {
         "line-color": routeColor,
         "line-width": ["interpolate", ["linear"], ["zoom"], 10, 3.5, 14, 5.5, 17, 7.5],
-        "line-opacity": 0.92,
+        "line-opacity": 0.9,
       },
     });
   }
 
-  // Directional chevrons along route polyline (#6)
   if (!map.getLayer("route-direction-arrows")) {
     map.addLayer({
       id: "route-direction-arrows",
@@ -424,7 +763,6 @@ function setupMapLayers() {
     });
   }
 
-  // Crisp stop name labels when zoomed in close (#6)
   if (!map.getLayer("all-stop-labels")) {
     map.addLayer({
       id: "all-stop-labels",
@@ -495,14 +833,15 @@ function setupMapLayers() {
   }
 
   updateAllStopsSource();
-  if (state.selectedRouteDetails) {
+  if (state.selectedRouteId === FAVORITES_VIEW_ID) {
+    renderFavoriteRoutesOverlay();
+  } else if (state.selectedRouteDetails) {
     renderSelectedRouteOverlay();
   }
 }
 
 map.on("style.load", setupMapLayers);
 
-// Stop clicks & empty-map click
 const handleStopLayerClick = (e) => {
   const feat = e.features && e.features[0];
   if (!feat || !feat.properties?.id) return;
@@ -536,6 +875,29 @@ map.on("dragstart", () => {
   if (state.followingVehicleId) stopFollowingBus();
 });
 
+function updateWalkLineToStop(stop) {
+  if (!state.mapLoaded) return;
+  const src = map.getSource("walk-line");
+  if (!src) return;
+  if (!stop || !state.userPos) {
+    src.setData(emptyFeatureCollection());
+    return;
+  }
+  src.setData({
+    type: "FeatureCollection",
+    features: [
+      {
+        type: "Feature",
+        geometry: {
+          type: "LineString",
+          coordinates: [state.userPos, [stop.lon, stop.lat]],
+        },
+        properties: {},
+      },
+    ],
+  });
+}
+
 // Geographic interpolation loop (zero zoom drift!)
 function ensureGlideLoop() {
   if (animFrameId !== null) return;
@@ -555,16 +917,13 @@ function ensureGlideLoop() {
         entry.marker.setLngLat([entry.curLon, entry.curLat]);
       }
     }
-    if (anyActive) {
-      animFrameId = requestAnimationFrame(tick);
-    } else {
-      animFrameId = null;
-    }
+    if (anyActive) animFrameId = requestAnimationFrame(tick);
+    else animFrameId = null;
   };
   animFrameId = requestAnimationFrame(tick);
 }
 
-// Overlapping Bus Cluster Detection (#7)
+// Overlapping Vehicle Cluster Picker
 function handleBusMarkerClick(vehicleId) {
   const clickedEntry = busMarkers.get(vehicleId);
   if (!clickedEntry) {
@@ -580,19 +939,18 @@ function handleBusMarkerClick(vehicleId) {
       if (v) overlapping.push(v);
     }
   }
-
-  if (overlapping.length > 1) {
-    openClusterPickerCard(overlapping);
-  } else {
-    openBusCard(vehicleId);
-  }
+  if (overlapping.length > 1) openClusterPickerCard(overlapping);
+  else openBusCard(vehicleId);
 }
 
 function openClusterPickerCard(vehicles) {
   clearInterval(stopRefreshTimer);
+  updateWalkLineToStop(null);
   state.selectedStopId = null;
   state.selectedVehicleId = null;
   els.infoCardFavBtn.classList.add("hidden");
+  els.infoCardAlarmBtn.classList.add("hidden");
+  els.infoCardBoardBtn.classList.add("hidden");
   els.infoCardTitle.textContent = `${vehicles.length} ajoneuvoa tässä kohdassa`;
   els.infoCardSubtitle.textContent = "Valitse tarkasteltava linja:";
 
@@ -604,10 +962,13 @@ function openClusterPickerCard(vehicles) {
     ${vehicles
       .map((v) => {
         const isTram = v.mode === "TRAM";
+        const isRail = v.mode === "RAIL";
+        const badgeCls = isTram ? " is-tram" : isRail ? " is-rail" : "";
+        const iconPrefix = isTram ? "🚋 " : isRail ? "🚆 " : "";
         const dest = v.headsign ? `→ ${escapeHtml(v.headsign)}` : v.routeLongName || "Linja " + v.routeShortName;
         const speed = v.speedKmh > 0 ? `${v.speedKmh} km/h` : "Pysäkillä";
         return `<button class="cluster-item" data-pick-vid="${escapeHtml(v.vehicleId)}">
-          <span class="cluster-badge${isTram ? " is-tram" : ""}">${isTram ? "🚋 " : ""}${escapeHtml(v.routeShortName)}</span>
+          <span class="cluster-badge${badgeCls}"${isRail ? ' style="background:#00a14b"' : ""}>${iconPrefix}${escapeHtml(v.routeShortName)}</span>
           <div class="cluster-info">
             <div class="cluster-dest">${dest}</div>
             <div class="cluster-meta">${escapeHtml(v.nextStopName || "")}${v.nextStopName ? " · " : ""}${speed}</div>
@@ -628,9 +989,9 @@ function createBusMarkerEntry(v, isSelected, showHalo) {
   const el = document.createElement("div");
   el.className = "bus-marker-el";
 
-  const isTram = v.mode === "TRAM";
+  const modeClass = v.mode === "TRAM" ? " is-tram" : v.mode === "RAIL" ? " is-rail" : "";
   const wrap = document.createElement("div");
-  wrap.className = `bus-badge-wrap${isSelected ? " selected" : ""}${isTram ? " is-tram" : ""}`;
+  wrap.className = `bus-badge-wrap${isSelected ? " selected" : ""}${modeClass}`;
 
   const halo = document.createElement("div");
   halo.className = "bus-gps-halo";
@@ -649,7 +1010,7 @@ function createBusMarkerEntry(v, isSelected, showHalo) {
   }
 
   const pill = document.createElement("div");
-  const num = String(v.routeShortName || "?");
+  const num = v.mode === "RAIL" ? `🚆 ${v.routeShortName}` : String(v.routeShortName || "?");
   pill.className = `bus-pill${num.length >= 3 ? " wide" : ""}`;
   pill.textContent = num;
 
@@ -667,7 +1028,7 @@ function createBusMarkerEntry(v, isSelected, showHalo) {
     .setLngLat([v.lon, v.lat])
     .addTo(map);
 
-  el.style.zIndex = isSelected ? "20" : "10";
+  el.style.zIndex = isSelected ? "20" : v.mode === "RAIL" ? "12" : "10";
 
   return {
     marker,
@@ -687,15 +1048,15 @@ function createBusMarkerEntry(v, isSelected, showHalo) {
 }
 
 function updateBusMarkerEntry(entry, v, isSelected, showHalo) {
-  const num = String(v.routeShortName || "?");
+  const num = v.mode === "RAIL" ? `🚆 ${v.routeShortName}` : String(v.routeShortName || "?");
   if (entry.pill.textContent !== num) {
     entry.pill.textContent = num;
     entry.pill.className = `bus-pill${num.length >= 3 ? " wide" : ""}`;
   }
-  const isTram = v.mode === "TRAM";
-  entry.wrap.className = `bus-badge-wrap${isSelected ? " selected" : ""}${isTram ? " is-tram" : ""}`;
+  const modeClass = v.mode === "TRAM" ? " is-tram" : v.mode === "RAIL" ? " is-rail" : "";
+  entry.wrap.className = `bus-badge-wrap${isSelected ? " selected" : ""}${modeClass}`;
   entry.halo.style.display = showHalo ? "" : "none";
-  entry.el.style.zIndex = isSelected ? "20" : "10";
+  entry.el.style.zIndex = isSelected ? "20" : v.mode === "RAIL" ? "12" : "10";
 
   if (v.bearing !== null && v.bearing !== undefined) {
     entry.headingRing.style.display = "";
@@ -729,7 +1090,13 @@ function clearAllBusMarkers() {
 }
 
 function shouldShowVehicle(v) {
+  if (v.mode === "RAIL") {
+    return state.showTrains && !state.selectedRouteId;
+  }
   if (!state.selectedRouteId) return true;
+  if (state.selectedRouteId === FAVORITES_VIEW_ID) {
+    return isFavoriteRoute(state.currentCity.id, v.routeId);
+  }
   if (v.routeId !== state.selectedRouteId && v.routeShortName !== state.selectedRouteId) {
     return false;
   }
@@ -748,12 +1115,19 @@ function getVisibleRouteVehicles() {
 }
 
 function getOppositeDirectionBusCount() {
-  if (!state.selectedRouteId || state.selectedDirection === "all") return 0;
+  if (
+    !state.selectedRouteId ||
+    state.selectedRouteId === FAVORITES_VIEW_ID ||
+    state.selectedDirection === "all"
+  ) {
+    return 0;
+  }
   const dirs = state.selectedRouteDetails?.directions || [];
   if (dirs.length < 2) return 0;
   let cnt = 0;
   for (const v of state.vehicles.values()) {
     if (
+      v.mode !== "RAIL" &&
       (v.routeId === state.selectedRouteId || v.routeShortName === state.selectedRouteId) &&
       v.directionId !== state.selectedDirection
     ) {
@@ -777,13 +1151,15 @@ function renderVehicles() {
   const visibleList = [];
 
   for (const v of state.vehicles.values()) {
+    evaluateGetOffAlarm(v);
     if (!shouldShowVehicle(v)) continue;
     visibleIds.add(v.vehicleId);
     visibleList.push(v);
 
     const isSelected =
       state.selectedVehicleId === v.vehicleId || state.followingVehicleId === v.vehicleId;
-    const showHalo = Boolean(state.selectedRouteId) || isSelected;
+    const showHalo =
+      (Boolean(state.selectedRouteId) && v.mode !== "RAIL") || isSelected;
 
     let entry = busMarkers.get(v.vehicleId);
     if (!entry) {
@@ -805,16 +1181,14 @@ function renderVehicles() {
     els.liveCount.textContent = `${visibleIds.size} ajossa`;
   }
 
-  if (state.selectedRouteId) {
+  if (state.selectedRouteId && state.selectedRouteId !== FAVORITES_VIEW_ID) {
     updateDirectionSwapHint();
     renderRouteChipsStrip(visibleList);
   }
 
   if (state.followingVehicleId) {
     const followed = state.vehicles.get(state.followingVehicleId);
-    if (followed) {
-      map.easeTo({ center: [followed.lon, followed.lat], duration: 700 });
-    }
+    if (followed) map.easeTo({ center: [followed.lon, followed.lat], duration: 700 });
   }
 
   if (state.selectedVehicleId) {
@@ -822,12 +1196,15 @@ function renderVehicles() {
     if (cur) renderBusCardContent(cur);
   }
 
+  if (state.goVehicleId) {
+    renderGoOverlay();
+  }
+
   if (!els.routeModal.classList.contains("hidden")) {
     renderRouteList(els.routeSearchInput.value);
   }
 }
 
-// #12 Subtle opposite-direction count right inside Käännä button (zero extra space!)
 function updateDirectionSwapHint() {
   if (!els.directionSwapText) return;
   const opp = getOppositeDirectionBusCount();
@@ -835,7 +1212,7 @@ function updateDirectionSwapHint() {
 }
 
 function renderRouteChipsStrip(vehiclesOnRoute = getVisibleRouteVehicles()) {
-  if (!state.selectedRouteId) {
+  if (!state.selectedRouteId || state.selectedRouteId === FAVORITES_VIEW_ID) {
     els.routeChipsStrip.innerHTML = "";
     return;
   }
@@ -845,7 +1222,6 @@ function renderRouteChipsStrip(vehiclesOnRoute = getVisibleRouteVehicles()) {
 
   let html = "";
 
-  // 1. Saved addresses with nearest-stop live countdown (#3)
   for (const p of places) {
     const activeClass = state.activePlaceId === p.id ? " active" : "";
     const eta = state.placeNearestEta.get(p.id);
@@ -862,7 +1238,6 @@ function renderRouteChipsStrip(vehiclesOnRoute = getVisibleRouteVehicles()) {
     </button>`;
   }
 
-  // 2. Live GPS buses in selected direction
   if (!state.mqttConnected && vehiclesOnRoute.length === 0) {
     html += `<span class="live-bus-empty">Yhdistetään GPS…</span>`;
   } else if (vehiclesOnRoute.length > 0) {
@@ -884,7 +1259,6 @@ function renderRouteChipsStrip(vehiclesOnRoute = getVisibleRouteVehicles()) {
     html += `<span class="live-bus-empty">Ei busseja tähän suuntaan</span>`;
   }
 
-  // 3. Whole route & add address controls
   if (places.length > 0) {
     html += `<button class="place-chip fit-chip" id="fitWholeRouteBtn" title="Näytä koko reitti kartalla">Koko reitti</button>`;
   }
@@ -917,7 +1291,6 @@ function renderRouteChipsStrip(vehiclesOnRoute = getVisibleRouteVehicles()) {
   if (addBtn) addBtn.addEventListener("click", openPlaceModal);
 }
 
-// Compute nearest stop on active route direction for each saved address (#3)
 async function refreshSavedPlacesNearestEta() {
   state.placeNearestEta.clear();
   if (!state.selectedRouteId || !state.selectedRouteDetails) return;
@@ -928,8 +1301,7 @@ async function refreshSavedPlacesNearestEta() {
   if (places.length === 0) return;
 
   const dirs = state.selectedRouteDetails.directions || [];
-  const activeDir =
-    dirs.find((d) => d.directionId === state.selectedDirection) || dirs[0];
+  const activeDir = dirs.find((d) => d.directionId === state.selectedDirection) || dirs[0];
   const dirStops = activeDir?.stops || [];
   if (dirStops.length === 0) return;
 
@@ -973,13 +1345,9 @@ function focusAndFollowBus(vehicleId) {
   const v = state.vehicles.get(vehicleId);
   if (!v) return;
   state.followingVehicleId = vehicleId;
-  els.followBannerText.textContent = `GPS-seuranta: Linja ${v.routeShortName}${v.headsign ? " → " + v.headsign : ""}`;
+  els.followBannerText.textContent = `GPS-seuranta: ${v.mode === "RAIL" ? "Juna" : "Linja"} ${v.routeShortName}${v.headsign ? " → " + v.headsign : ""}`;
   els.followBanner.classList.remove("hidden");
-  map.flyTo({
-    center: [v.lon, v.lat],
-    zoom: Math.max(map.getZoom(), 15),
-    duration: 600,
-  });
+  map.flyTo({ center: [v.lon, v.lat], zoom: Math.max(map.getZoom(), 15), duration: 600 });
   openBusCard(vehicleId);
 }
 
@@ -1012,7 +1380,7 @@ function updateAllStopsSource() {
   const src = map.getSource("all-stops");
   if (!src) return;
 
-  if (state.selectedRouteId || !state.showAllStops) {
+  if ((state.selectedRouteId && state.selectedRouteId !== FAVORITES_VIEW_ID) || !state.showAllStops) {
     src.setData(emptyFeatureCollection());
     return;
   }
@@ -1037,7 +1405,7 @@ function getRoutePlacesKey(cityId, routeId) {
 }
 
 function getPlacesForRoute(cityId, routeId) {
-  if (!cityId || !routeId) return [];
+  if (!cityId || !routeId || routeId === FAVORITES_VIEW_ID) return [];
   return state.routePlaces[getRoutePlacesKey(cityId, routeId)] || [];
 }
 
@@ -1050,11 +1418,8 @@ function focusSavedPlace(place, animate = true) {
   stopFollowingBus();
   state.activePlaceId = place.id;
   renderRouteChipsStrip();
-  if (animate) {
-    map.flyTo({ center: [place.lon, place.lat], zoom: 15.5, duration: 600 });
-  } else {
-    map.jumpTo({ center: [place.lon, place.lat], zoom: 15.5 });
-  }
+  if (animate) map.flyTo({ center: [place.lon, place.lat], zoom: 15.5, duration: 600 });
+  else map.jumpTo({ center: [place.lon, place.lat], zoom: 15.5 });
 }
 
 function fitSelectedRouteBounds() {
@@ -1082,7 +1447,7 @@ function fitSelectedRouteBounds() {
 
 function renderSavedPlaceMarkers() {
   clearSavedPlaceMarkers();
-  if (!state.selectedRouteId) return;
+  if (!state.selectedRouteId || state.selectedRouteId === FAVORITES_VIEW_ID) return;
   const places = getPlacesForRoute(state.currentCity.id, state.selectedRouteId);
   for (const p of places) {
     const el = document.createElement("div");
@@ -1106,7 +1471,7 @@ function renderSavedPlaceMarkers() {
 }
 
 function addPlaceToCurrentRoute({ label, address, lat, lon }) {
-  if (!state.selectedRouteId) return;
+  if (!state.selectedRouteId || state.selectedRouteId === FAVORITES_VIEW_ID) return;
   const key = getRoutePlacesKey(state.currentCity.id, state.selectedRouteId);
   const list = [...(state.routePlaces[key] || [])];
   const cleanLabel = (label || "").trim() || (address || "").split(",")[0].trim() || "Oma osoite";
@@ -1147,8 +1512,7 @@ function openPlaceModal() {
   els.placeModalTitle.textContent = `Linja ${state.selectedRouteDetails.shortName} – Osoitteet`;
   els.placeLabelInput.value = "";
   els.placeAddressInput.value = "";
-  els.placeAddressInput.placeholder =
-    state.currentCity.addressPlaceholder || "Kirjoita osoite...";
+  els.placeAddressInput.placeholder = state.currentCity.addressPlaceholder || "Kirjoita osoite...";
   renderPlaceModalContent([]);
   els.placeModal.classList.remove("hidden");
   setTimeout(() => els.placeAddressInput.focus(), 60);
@@ -1295,7 +1659,62 @@ async function geocodeAddressQuery(rawQuery) {
   }
 }
 
+// #1 "Omat linjat" Combined Favorites Overlay
+async function renderFavoriteRoutesOverlay(fitBounds = false) {
+  const cityId = state.currentCity.id;
+  const favIds = getFavoriteRouteIds(cityId).filter((id) => state.routesById.has(id));
+  if (favIds.length === 0) {
+    selectRoute(null);
+    return;
+  }
+
+  els.headerTitle.textContent = "★ Omat linjat";
+  els.directionBar.classList.remove("hidden");
+  els.directionLabel.textContent = `Suosikkilinjat: ${favIds
+    .map((id) => state.routesById.get(id)?.shortName || id)
+    .join(", ")}`;
+  const swapIcon = document.getElementById("directionSwapIcon");
+  if (swapIcon) swapIcon.style.display = "none";
+  els.routeChipsStrip.innerHTML = "";
+  clearSavedPlaceMarkers();
+
+  const detailsList = await Promise.all(
+    favIds.map((id) => fetchRouteDetails(cityId, id).catch(() => null))
+  );
+  if (state.selectedRouteId !== FAVORITES_VIEW_ID || state.currentCity.id !== cityId) return;
+
+  const lineFeatures = [];
+  const allCoords = [];
+  for (const det of detailsList) {
+    if (!det || !det.directions?.[0]?.shape) continue;
+    const coords = det.directions[0].shape.map((pt) => [pt[1], pt[0]]);
+    lineFeatures.push({
+      type: "Feature",
+      geometry: { type: "LineString", coordinates: coords },
+      properties: {},
+    });
+    for (const c of coords) allCoords.push(c);
+  }
+
+  if (state.mapLoaded) {
+    map.getSource("route-lines")?.setData({ type: "FeatureCollection", features: lineFeatures });
+    map.getSource("route-stops")?.setData(emptyFeatureCollection());
+    updateAllStopsSource();
+  }
+
+  if (fitBounds && allCoords.length > 1) {
+    const bounds = new maplibregl.LngLatBounds(allCoords[0], allCoords[0]);
+    for (const c of allCoords) bounds.extend(c);
+    map.fitBounds(bounds, { padding: 48, maxZoom: 14.5, duration: 550 });
+  }
+}
+
 function renderSelectedRouteOverlay() {
+  if (state.selectedRouteId === FAVORITES_VIEW_ID) {
+    renderFavoriteRoutesOverlay(false);
+    return [];
+  }
+
   const details = state.selectedRouteDetails;
   if (!details) {
     els.directionBar.classList.add("hidden");
@@ -1407,6 +1826,17 @@ async function selectRoute(routeId, fitBounds = true, preferredDirection = null)
     return;
   }
 
+  if (routeId === FAVORITES_VIEW_ID) {
+    state.selectedRouteId = FAVORITES_VIEW_ID;
+    state.selectedRouteDetails = null;
+    state.selectedDirection = "all";
+    state.placeNearestEta.clear();
+    history.replaceState(null, "", "#suosikit");
+    renderVehicles();
+    await renderFavoriteRoutesOverlay(fitBounds);
+    return;
+  }
+
   try {
     const cityId = state.currentCity.id;
     const details = await fetchRouteDetails(cityId, routeId);
@@ -1455,6 +1885,7 @@ async function selectRoute(routeId, fitBounds = true, preferredDirection = null)
 }
 
 function cycleDirection() {
+  if (state.selectedRouteId === FAVORITES_VIEW_ID) return;
   const dirs = state.selectedRouteDetails?.directions || [];
   if (dirs.length < 2) return;
   stopFollowingBus();
@@ -1472,6 +1903,7 @@ function cycleDirection() {
 function openMenu() {
   renderCityList();
   syncThemeButtons();
+  syncTrainsToggleUi();
   els.menuOverlay.classList.remove("hidden");
 }
 
@@ -1502,9 +1934,7 @@ function renderCityList() {
     btn.addEventListener("click", () => {
       const id = btn.dataset.cityId;
       closeMenu();
-      if (id && id !== state.currentCity.id) {
-        switchCity(id, true);
-      }
+      if (id && id !== state.currentCity.id) switchCity(id, true);
     });
   });
 }
@@ -1516,9 +1946,13 @@ function subscribeCityMqtt(topic) {
   }
   state.subscribedTopic = topic;
   mqttClient.subscribe(topic, { qos: 0 });
+  if (state.showTrains && !state.trainsSubscribed) {
+    mqttClient.subscribe(VR_MQTT_TOPIC, { qos: 0 });
+    state.trainsSubscribed = true;
+  }
 }
 
-async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
+async function switchCity(cityId, animateMove = true, initialHashState = null) {
   const city = state.cities.find((c) => c.id === cityId) || state.cities[0];
   if (!city) return;
 
@@ -1526,7 +1960,7 @@ async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
   state.currentCity = city;
   state.suggestedCityId = null;
   els.citySuggestBanner.classList.add("hidden");
-  saveCityId(city.id);
+  saveString(STORAGE_KEYS.city, city.id);
 
   document.title = `Jouko – ${city.name}`;
   els.headerCity.textContent = city.name;
@@ -1549,6 +1983,7 @@ async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
     map.getSource("route-lines")?.setData(emptyFeatureCollection());
     map.getSource("route-stops")?.setData(emptyFeatureCollection());
     map.getSource("all-stops")?.setData(emptyFeatureCollection());
+    map.getSource("walk-line")?.setData(emptyFeatureCollection());
   }
   els.directionBar.classList.add("hidden");
   els.headerTitle.textContent = "Kaikki linjat";
@@ -1584,6 +2019,7 @@ async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
     }
 
     for (const v of state.vehicles.values()) {
+      if (v.mode === "RAIL") continue;
       const rMeta =
         state.routesById.get(v.routeId) ||
         state.routesByShortName.get(v.routeShortName) ||
@@ -1603,8 +2039,12 @@ async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
 
     scheduleEngine.ensureCalendarsLoaded(city.id);
 
-    if (initialRouteHash && state.routesById.has(initialRouteHash)) {
-      selectRoute(initialRouteHash, true);
+    if (initialHashState?.boardStopId && state.stopsById.has(initialHashState.boardStopId)) {
+      openBoardMode(initialHashState.boardStopId);
+    } else if (initialHashState?.favorites && getFavoriteRouteIds(city.id).length > 0) {
+      selectRoute(FAVORITES_VIEW_ID, true);
+    } else if (initialHashState?.routeId && state.routesById.has(initialHashState.routeId)) {
+      selectRoute(initialHashState.routeId, true);
     } else if (animateMove) {
       showToast(`Kaupunki: ${city.name}`);
     }
@@ -1615,19 +2055,25 @@ async function switchCity(cityId, animateMove = true, initialRouteHash = null) {
   }
 }
 
-// Stop Departures Card (#2 Countdown + Delayed Strikethrough + #1 Favorite Star)
+// Stop Departures Card (#2 Walk ETA + Dashed Line, #3 Departure Alarm, #6 Wallboard Button)
 async function openStopCard(stopId, customSubtitle = null) {
   stopFollowingBus();
   state.selectedVehicleId = null;
   state.selectedStopId = stopId;
   renderVehicles();
-  if (state.selectedRouteId) renderSelectedRouteOverlay();
-  else updateAllStopsSource();
+  if (state.selectedRouteId && state.selectedRouteId !== FAVORITES_VIEW_ID) {
+    renderSelectedRouteOverlay();
+  } else {
+    updateAllStopsSource();
+  }
 
   const stopObj = state.stopsById.get(stopId);
+  updateWalkLineToStop(stopObj);
   els.infoCardTitle.textContent = stopObj ? stopObj.name : "Pysäkki";
   els.infoCardSubtitle.textContent = customSubtitle || "Seuraavat arvioidut lähdöt:";
   updateStopFavButton(stopId);
+  updateStopAlarmButton(stopId);
+  els.infoCardBoardBtn.classList.remove("hidden");
   els.infoCardBody.innerHTML = `<div class="dep-empty">Ladataan aikatauluja…</div>`;
   els.infoCard.classList.remove("hidden");
 
@@ -1651,6 +2097,17 @@ function updateStopFavButton(stopId) {
   els.infoCardFavBtn.title = fav ? "Poista suosikkipysäkeistä" : "Lisää suosikkipysäkiksi";
 }
 
+function updateStopAlarmButton(stopId) {
+  if (!stopId) {
+    els.infoCardAlarmBtn.classList.add("hidden");
+    return;
+  }
+  const armed = state.activeAlarm?.type === "departure" && state.activeAlarm.stopId === stopId;
+  els.infoCardAlarmBtn.classList.remove("hidden");
+  els.infoCardAlarmBtn.classList.toggle("active", armed);
+  els.infoCardAlarmBtn.title = armed ? "Poista lähtömuistutus" : "Muistuta ennen lähtöä";
+}
+
 function formatDepartureChipHtml(d) {
   const isLate = d.realtime && d.delayMinutes >= 2;
   const cls = isLate ? " is-late" : d.realtime ? " is-live" : "";
@@ -1670,6 +2127,31 @@ function formatDepartureChipHtml(d) {
   return `<span class="dep-time${cls}">${dot}${escapeHtml(d.estimatedTime)}${strike}</span>`;
 }
 
+function buildWalkFeasibilityHtml(stop, nextDep) {
+  if (!state.userPos || !stop) return "";
+  const distM = window.haversineMeters(state.userPos[1], state.userPos[0], stop.lat, stop.lon);
+  if (distM > 5000) return ""; // User is far away (e.g. another city)
+  const walkMin = Math.max(1, Math.round(distM / 75));
+
+  if (!nextDep) {
+    return `<div class="walk-badge"><span>🚶 ${walkMin} min kävely (${formatDistance(distM)})</span></div>`;
+  }
+  const diff = nextDep.minutesUntil - walkMin;
+  let cls = "ok";
+  let verdict = "🟢 Ehdit hyvin";
+  if (diff < 0) {
+    cls = "miss";
+    verdict = "🔴 Et ehdi seuraavaan";
+  } else if (diff <= 1) {
+    cls = "tight";
+    verdict = "🟡 Reipasta vauhtia!";
+  }
+  return `<div class="walk-badge ${cls}">
+    <span>${verdict}</span>
+    <span>🚶 ${walkMin} min (${formatDistance(distM)})</span>
+  </div>`;
+}
+
 async function renderStopDepartures(stopId, customSubtitle = null) {
   const cityId = state.currentCity.id;
   const data = await scheduleEngine.getStopDepartures(
@@ -1687,51 +2169,89 @@ async function renderStopDepartures(stopId, customSubtitle = null) {
     return;
   }
 
+  const walkHtml = buildWalkFeasibilityHtml(data.stop, data.next);
+
   if (!data.byRoute || data.byRoute.length === 0) {
-    els.infoCardBody.innerHTML = `<div class="dep-empty">Ei tulevia lähtöjä lähitunteina tältä pysäkiltä.</div>`;
+    els.infoCardBody.innerHTML = `${walkHtml}<div class="dep-empty">Ei tulevia lähtöjä lähitunteina tältä pysäkiltä.</div>`;
     return;
   }
 
   els.infoCardTitle.textContent = data.stop.name;
   els.infoCardSubtitle.textContent = customSubtitle || "Seuraavat arvioidut lähdöt:";
 
-  els.infoCardBody.innerHTML = data.byRoute
-    .map((grp) => {
-      const timesHtml = grp.departures.map(formatDepartureChipHtml).join("");
-      const isTram = state.routesById.get(grp.routeId)?.mode === "TRAM";
-      return `<div class="dep-row">
-        <button class="route-circle-btn${isTram ? " is-tram" : ""}" data-route-id="${escapeHtml(grp.routeId)}" title="Näytä linja ${escapeHtml(grp.routeShortName)} kartalla">
-          ${escapeHtml(grp.routeShortName)}
-        </button>
-        <div class="dep-times-col">
-          <div class="dep-headsign">→ ${escapeHtml(grp.headsign)}</div>
-          <div class="dep-times">${timesHtml}</div>
-        </div>
-      </div>`;
-    })
-    .join("");
+  els.infoCardBody.innerHTML =
+    walkHtml +
+    data.byRoute
+      .map((grp) => {
+        const timesHtml = grp.departures.map(formatDepartureChipHtml).join("");
+        const isTram = state.routesById.get(grp.routeId)?.mode === "TRAM";
+        return `<div class="dep-row">
+          <button class="route-circle-btn${isTram ? " is-tram" : ""}" data-route-id="${escapeHtml(grp.routeId)}" title="Näytä linja ${escapeHtml(grp.routeShortName)} kartalla">
+            ${escapeHtml(grp.routeShortName)}
+          </button>
+          <div class="dep-times-col">
+            <div class="dep-headsign">→ ${escapeHtml(grp.headsign)}</div>
+            <div class="dep-times">${timesHtml}</div>
+          </div>
+        </div>`;
+      })
+      .join("");
 
   els.infoCardBody.querySelectorAll(".route-circle-btn").forEach((btn) => {
     btn.addEventListener("click", () => selectRoute(btn.dataset.routeId, true));
   });
 }
 
-// Bus Info Card with Upcoming Stops Timeline (#10)
+// #5 Share Live Vehicle / ETA (Web Share API + Clipboard Fallback)
+async function shareVehicleLive(v) {
+  if (!v) return;
+  const upcoming = scheduleEngine.getVehicleUpcomingStops(v, state.stopsById, 3);
+  const nextStr = upcoming[0]
+    ? ` Seuraava pysäkki: ${upcoming[0].stopName} (${upcoming[0].minutesUntil === 0 ? "nyt" : upcoming[0].minutesUntil + " min"}, klo ${upcoming[0].estimatedTime}).`
+    : "";
+  const baseUrl = window.location.origin + window.location.pathname;
+  const shareUrl = v.mode !== "RAIL" && v.routeId ? `${baseUrl}#linja=${encodeURIComponent(v.routeId)}` : baseUrl;
+  const label = v.mode === "TRAM" ? "ratikassa" : v.mode === "RAIL" ? "junassa" : "bussissa";
+  const text = `Olen ${label} ${v.routeShortName}${v.headsign ? " → " + v.headsign : ""} (${state.currentCity.name}).${nextStr}`;
+
+  if (navigator.share) {
+    try {
+      await navigator.share({ title: `Jouko – Linja ${v.routeShortName}`, text, url: shareUrl });
+      return;
+    } catch {
+      // User cancelled or unsupported
+    }
+  }
+  try {
+    await navigator.clipboard.writeText(`${text} ${shareUrl}`);
+    showToast("Live-seurantaviesti kopioitu leikepöydälle!");
+  } catch {
+    showToast("Jakaminen ei ole tuettu tässä selaimessa");
+  }
+}
+
+// Bus / Tram / VR Train Info Card (#3 Alarm bells, #4 GO button, #5 Share button, #7 Accessibility)
 function openBusCard(vehicleId) {
   clearInterval(stopRefreshTimer);
+  updateWalkLineToStop(null);
   const hadStop = state.selectedStopId !== null;
   state.selectedStopId = null;
   state.selectedVehicleId = vehicleId;
   els.infoCardFavBtn.classList.add("hidden");
+  els.infoCardAlarmBtn.classList.add("hidden");
+  els.infoCardBoardBtn.classList.add("hidden");
   renderVehicles();
   if (hadStop) {
-    if (state.selectedRouteId) renderSelectedRouteOverlay();
-    else updateAllStopsSource();
+    if (state.selectedRouteId && state.selectedRouteId !== FAVORITES_VIEW_ID) {
+      renderSelectedRouteOverlay();
+    } else {
+      updateAllStopsSource();
+    }
   }
 
   const v = state.vehicles.get(vehicleId);
   if (!v) return;
-  if (v.routeId && !scheduleEngine.tripTimings.has(v.tripId)) {
+  if (v.mode !== "RAIL" && v.routeId && !scheduleEngine.tripTimings.has(v.tripId)) {
     fetchRouteDetails(state.currentCity.id, v.routeId)
       .then(() => {
         if (state.selectedVehicleId === vehicleId) {
@@ -1748,8 +2268,10 @@ function openBusCard(vehicleId) {
 function renderBusCardContent(v) {
   const ageSec = Math.max(0, Math.round((Date.now() - v.receivedAt) / 1000));
   let delayMinutes = v.delayMinutes;
-  const dSec = scheduleEngine.estimateTripDelaySeconds(v, state.stopsById);
-  if (dSec !== null) delayMinutes = Math.round(dSec / 60);
+  if (v.mode !== "RAIL") {
+    const dSec = scheduleEngine.estimateTripDelaySeconds(v, state.stopsById);
+    if (dSec !== null) delayMinutes = Math.round(dSec / 60);
+  }
 
   let scheduleText = "Live GPS";
   let scheduleClass = "ok";
@@ -1763,25 +2285,43 @@ function renderBusCardContent(v) {
     }
   }
 
-  const modeLabel = v.mode === "TRAM" ? "Ratikka" : "Linja";
+  const modeLabel = v.mode === "TRAM" ? "Ratikka" : v.mode === "RAIL" ? "VR-juna" : "Linja";
   els.infoCardTitle.textContent = `${modeLabel} ${v.routeShortName}${v.headsign ? " → " + v.headsign : ""}`;
-  els.infoCardSubtitle.textContent = v.routeLongName || `Ajoneuvo #${v.vehicleId}`;
+  els.infoCardSubtitle.textContent =
+    v.mode === "RAIL"
+      ? `Digitraffic Live · juna #${v.vehicleId}`
+      : v.routeLongName || `Ajoneuvo #${v.vehicleId}`;
 
-  const upcomingStops = scheduleEngine.getVehicleUpcomingStops(v, state.stopsById, 4);
+  // #7 Accessibility / bike pills from GTFS
+  const routeMeta = v.mode !== "RAIL" ? state.routesById.get(v.routeId) : null;
+  const accessPills = [
+    routeMeta?.wheelchairAccessible ? `<span class="bus-meta-pill">♿ Esteetön</span>` : "",
+    routeMeta?.bikesAllowed ? `<span class="bus-meta-pill">🚲 Pyörä OK</span>` : "",
+  ].join("");
+
+  const upcomingStops =
+    v.mode !== "RAIL" ? scheduleEngine.getVehicleUpcomingStops(v, state.stopsById, 4) : [];
   let timelineHtml = "";
   if (upcomingStops.length > 0) {
     timelineHtml = `
-      <div class="bus-timeline-title">Seuraavat pysäkit (live-arvio)</div>
+      <div class="bus-timeline-title">Seuraavat pysäkit (🔔 = jää pois -hälytys)</div>
       <div class="bus-timeline">
         ${upcomingStops
-          .map((st) => {
+          .map((st, idx) => {
             const cls = st.isNext ? " is-next" : st.isTerminus ? " is-terminus" : "";
             const etaLabel = st.minutesUntil === 0 ? "Nyt" : `${st.minutesUntil} min`;
-            return `<button class="bus-tl-row${cls}" data-tl-stop="${escapeHtml(st.stopId)}">
-              <span class="bus-tl-dot"></span>
-              <span class="bus-tl-name">${escapeHtml(st.stopName)}${st.isTerminus ? " (päätepysäkki)" : ""}</span>
-              <span class="bus-tl-eta">${etaLabel} (${escapeHtml(st.estimatedTime)})</span>
-            </button>`;
+            const isArmed =
+              state.activeAlarm?.type === "getoff" &&
+              state.activeAlarm.vehicleId === v.vehicleId &&
+              state.activeAlarm.stopId === st.stopId;
+            return `<div class="bus-tl-wrap">
+              <button class="bus-tl-row${cls}" data-tl-stop="${escapeHtml(st.stopId)}">
+                <span class="bus-tl-dot"></span>
+                <span class="bus-tl-name">${escapeHtml(st.stopName)}${st.isTerminus ? " (päätepysäkki)" : ""}</span>
+                <span class="bus-tl-eta">${etaLabel} (${escapeHtml(st.estimatedTime)})</span>
+              </button>
+              <button class="bus-tl-bell${isArmed ? " armed" : ""}" data-alarm-idx="${idx}" type="button" title="Hälytä ennen pysäkkiä ${escapeHtml(st.stopName)}">🔔</button>
+            </div>`;
           })
           .join("")}
       </div>
@@ -1798,15 +2338,22 @@ function renderBusCardContent(v) {
       <span class="bus-meta-pill ${scheduleClass}">● ${escapeHtml(scheduleText)}</span>
       <span class="bus-meta-pill">${v.speedKmh} km/h</span>
       <span class="bus-meta-pill">${ageSec} s sitten</span>
+      ${accessPills}
     </div>
     ${timelineHtml}
     <div class="card-actions-row">
-      <button id="toggleFollowBusBtn" class="card-action-btn secondary${isFollowing ? " active" : ""}">
-        ${isFollowing ? "✓ Seurataan GPS:llä" : "Seuraa GPS:llä"}
-      </button>
       ${
-        !isAlreadyRoute && v.routeId
-          ? `<button id="focusBusRouteBtn" class="card-action-btn">Näytä linja ${escapeHtml(v.routeShortName)}</button>`
+        v.mode !== "RAIL"
+          ? `<button id="openGoModeBtn" class="card-action-btn" style="flex:0.85">▶ GO</button>`
+          : ""
+      }
+      <button id="toggleFollowBusBtn" class="card-action-btn secondary${isFollowing ? " active" : ""}">
+        ${isFollowing ? "✓ Seuranta" : "Seuraa"}
+      </button>
+      <button id="shareBusBtn" class="card-action-btn secondary" style="flex:0.65">Jaa</button>
+      ${
+        v.mode !== "RAIL" && !isAlreadyRoute && v.routeId
+          ? `<button id="focusBusRouteBtn" class="card-action-btn">Linja ${escapeHtml(v.routeShortName)}</button>`
           : ""
       }
     </div>
@@ -1822,6 +2369,26 @@ function renderBusCardContent(v) {
     });
   });
 
+  els.infoCardBody.querySelectorAll("[data-alarm-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const st = upcomingStops[parseInt(btn.dataset.alarmIdx, 10)];
+      if (!st) return;
+      if (
+        state.activeAlarm?.type === "getoff" &&
+        state.activeAlarm.vehicleId === v.vehicleId &&
+        state.activeAlarm.stopId === st.stopId
+      ) {
+        cancelActiveAlarm();
+        showToast("Jää pois -hälytys poistettu");
+      } else {
+        armGetOffAlarm(v, st);
+      }
+    });
+  });
+
+  const goBtn = document.getElementById("openGoModeBtn");
+  if (goBtn) goBtn.addEventListener("click", () => openGoMode(v.vehicleId));
+
   const followBtn = document.getElementById("toggleFollowBusBtn");
   if (followBtn) {
     followBtn.addEventListener("click", () => {
@@ -1834,6 +2401,9 @@ function renderBusCardContent(v) {
     });
   }
 
+  const shareBtn = document.getElementById("shareBusBtn");
+  if (shareBtn) shareBtn.addEventListener("click", () => shareVehicleLive(v));
+
   const routeBtn = document.getElementById("focusBusRouteBtn");
   if (routeBtn) {
     routeBtn.addEventListener("click", () => selectRoute(v.routeId, true, v.directionId));
@@ -1842,43 +2412,222 @@ function renderBusCardContent(v) {
 
 function closeInfoCard() {
   clearInterval(stopRefreshTimer);
+  updateWalkLineToStop(null);
   const hadSelection = state.selectedVehicleId !== null || state.selectedStopId !== null;
   state.selectedVehicleId = null;
   state.selectedStopId = null;
   els.infoCard.classList.add("hidden");
   if (hadSelection) {
     renderVehicles();
-    if (state.selectedRouteId) renderSelectedRouteOverlay();
-    else updateAllStopsSource();
+    if (state.selectedRouteId && state.selectedRouteId !== FAVORITES_VIEW_ID) {
+      renderSelectedRouteOverlay();
+    } else {
+      updateAllStopsSource();
+    }
   }
 }
 
-// Swipe-down-to-close Bottom Sheet Gesture (#5)
-let sheetTouchStartY = null;
-els.infoCardHandle.addEventListener(
-  "touchstart",
-  (e) => {
-    sheetTouchStartY = e.touches[0].clientY;
-  },
-  { passive: true }
-);
-els.infoCardHandle.addEventListener(
-  "touchmove",
-  (e) => {
-    if (sheetTouchStartY === null) return;
-    const dy = e.touches[0].clientY - sheetTouchStartY;
-    if (dy > 55) {
-      sheetTouchStartY = null;
-      closeInfoCard();
-    }
-  },
-  { passive: true }
-);
-els.infoCardHandle.addEventListener("touchend", () => {
-  sheetTouchStartY = null;
-});
+// #4 GO Mode (Distraction-Free Active Ride View)
+function openGoMode(vehicleId) {
+  const v = state.vehicles.get(vehicleId);
+  if (!v) return;
+  state.goVehicleId = vehicleId;
+  els.goOverlay.classList.remove("hidden");
+  setWakeLock(true);
+  if (v.routeId && !scheduleEngine.tripTimings.has(v.tripId)) {
+    fetchRouteDetails(state.currentCity.id, v.routeId).then(() => renderGoOverlay()).catch(() => {});
+  }
+  renderGoOverlay();
+}
 
-// Route Picker Modal with Favorite Routes Pinned at Top (#1)
+function closeGoMode() {
+  if (!state.goVehicleId && els.goOverlay.classList.contains("hidden")) return;
+  state.goVehicleId = null;
+  els.goOverlay.classList.add("hidden");
+  if (!state.activeAlarm && !state.boardStopId) setWakeLock(false);
+}
+
+function renderGoOverlay() {
+  if (!state.goVehicleId) return;
+  const v = state.vehicles.get(state.goVehicleId);
+  if (!v) {
+    els.goHero.innerHTML = `<div class="go-hero-kicker">Yhteys vuoroon katkesi</div><div class="go-hero-sub">Vuoro on saattanut päättyä.</div>`;
+    return;
+  }
+
+  els.goLineBadge.textContent = v.routeShortName;
+  els.goLineBadge.className = `go-line-badge${v.mode === "TRAM" ? " is-tram" : ""}`;
+  els.goTitle.textContent = `${v.mode === "TRAM" ? "Ratikka" : "Linja"} ${v.routeShortName}${v.headsign ? " → " + v.headsign : ""}`;
+  const dSec = scheduleEngine.estimateTripDelaySeconds(v, state.stopsById);
+  const dMin = dSec !== null ? Math.round(dSec / 60) : null;
+  const schedStr =
+    dMin === null ? "Live GPS" : dMin > 1 ? `${dMin} min myöhässä` : dMin < -1 ? `${Math.abs(dMin)} min etuajassa` : "Ajallaan";
+  els.goStatus.textContent = `● ${schedStr} · ${v.speedKmh} km/h`;
+
+  const upcoming = scheduleEngine.getVehicleUpcomingStops(v, state.stopsById, 12);
+  const alarmStopIdx =
+    state.activeAlarm?.type === "getoff" && state.activeAlarm.vehicleId === v.vehicleId
+      ? upcoming.findIndex((s) => s.stopId === state.activeAlarm.stopId)
+      : -1;
+
+  if (alarmStopIdx !== -1) {
+    const target = upcoming[alarmStopIdx];
+    const stopsLeft = alarmStopIdx + 1;
+    els.goHero.innerHTML = `
+      <div class="go-hero-kicker">🔔 Jää pois -hälytys päällä</div>
+      <div class="go-hero-big">${target.minutesUntil === 0 ? "Nyt!" : `${target.minutesUntil} min`}</div>
+      <div class="go-hero-sub">${escapeHtml(target.stopName)} · ${stopsLeft} ${stopsLeft === 1 ? "pysäkki" : "pysäkkiä"} (klo ${escapeHtml(target.estimatedTime)})</div>
+    `;
+  } else if (upcoming[0]) {
+    els.goHero.innerHTML = `
+      <div class="go-hero-kicker">Seuraava pysäkki</div>
+      <div class="go-hero-big">${escapeHtml(upcoming[0].stopName)}</div>
+      <div class="go-hero-sub">${upcoming[0].minutesUntil === 0 ? "Saapuu nyt" : `${upcoming[0].minutesUntil} min`} · klo ${escapeHtml(upcoming[0].estimatedTime)}</div>
+    `;
+  } else {
+    els.goHero.innerHTML = `
+      <div class="go-hero-kicker">Reaaliaikainen seuranta</div>
+      <div class="go-hero-big">${v.speedKmh} km/h</div>
+      <div class="go-hero-sub">${escapeHtml(v.nextStopName || v.headsign || "Matkalla")}</div>
+    `;
+  }
+
+  els.goStopsList.innerHTML = upcoming
+    .map((st, idx) => {
+      const armed = alarmStopIdx === idx;
+      const eta = st.minutesUntil === 0 ? "Nyt" : `${st.minutesUntil} min`;
+      return `<button class="go-stop-btn${armed ? " armed" : ""}" data-go-idx="${idx}">
+        <span class="go-stop-name">${armed ? "🔔 " : ""}${escapeHtml(st.stopName)}${st.isTerminus ? " (päätepysäkki)" : ""}</span>
+        <span class="go-stop-eta">${eta} · ${escapeHtml(st.estimatedTime)}</span>
+      </button>`;
+    })
+    .join("");
+
+  els.goStopsList.querySelectorAll("[data-go-idx]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const st = upcoming[parseInt(btn.dataset.goIdx, 10)];
+      if (!st) return;
+      if (
+        state.activeAlarm?.type === "getoff" &&
+        state.activeAlarm.vehicleId === v.vehicleId &&
+        state.activeAlarm.stopId === st.stopId
+      ) {
+        cancelActiveAlarm();
+      } else {
+        armGetOffAlarm(v, st);
+      }
+    });
+  });
+
+  syncWakeLockButton();
+}
+
+// #6 Kiosk / Wallboard Stop Display Mode (#taulu=<stopId>)
+function openBoardMode(stopId) {
+  const stop = state.stopsById.get(stopId);
+  if (!stop) return;
+  closeInfoCard();
+  state.boardStopId = stopId;
+  history.replaceState(null, "", `#taulu=${encodeURIComponent(stopId)}`);
+  els.boardStopName.textContent = stop.name;
+  els.boardMeta.textContent = `${state.currentCity.name} · Pysäkkinäyttö (päivittyy automaattisesti)`;
+  els.boardOverlay.classList.remove("hidden");
+  setWakeLock(true);
+
+  const updateClock = () => {
+    els.boardClock.textContent = new Date().toLocaleTimeString("fi-FI", {
+      timeZone: "Europe/Helsinki",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    });
+  };
+  updateClock();
+  clearInterval(boardClockTimer);
+  boardClockTimer = setInterval(updateClock, 1000);
+
+  renderBoardDepartures(stopId);
+  clearInterval(boardRefreshTimer);
+  boardRefreshTimer = setInterval(() => {
+    if (state.boardStopId === stopId) renderBoardDepartures(stopId);
+  }, 10000);
+}
+
+function closeBoardMode() {
+  if (!state.boardStopId && els.boardOverlay.classList.contains("hidden")) return;
+  state.boardStopId = null;
+  clearInterval(boardRefreshTimer);
+  clearInterval(boardClockTimer);
+  els.boardOverlay.classList.add("hidden");
+  if (window.location.hash.startsWith("#taulu=")) {
+    history.replaceState(null, "", "#");
+  }
+  if (!state.activeAlarm && !state.goVehicleId) setWakeLock(false);
+}
+
+async function renderBoardDepartures(stopId) {
+  const data = await scheduleEngine.getStopDepartures(
+    state.currentCity.id,
+    stopId,
+    state.vehicles,
+    state.routesById,
+    state.stopsById,
+    6
+  );
+  if (state.boardStopId !== stopId) return;
+
+  if (!data || !data.byRoute || data.byRoute.length === 0) {
+    els.boardRows.innerHTML = `<div class="dep-empty" style="font-size:18px;padding:40px">Ei tulevia lähtöjä lähitunteina tältä pysäkiltä.</div>`;
+    return;
+  }
+
+  // Flatten and sort chronologically for a real bus-stop departure display!
+  const all = [];
+  for (const grp of data.byRoute) {
+    for (const d of grp.departures) all.push(d);
+  }
+  all.sort((a, b) => a.sortSec - b.sortSec);
+  const top = all.slice(0, 8);
+
+  els.boardRows.innerHTML = top
+    .map((d) => {
+      const isTram = state.routesById.get(d.routeId)?.mode === "TRAM";
+      const isLate = d.realtime && d.delayMinutes >= 2;
+      const etaCls = isLate ? " is-late" : d.realtime ? " is-live" : "";
+      const mainEta =
+        d.minutesUntil <= 20
+          ? d.minutesUntil === 0
+            ? "Nyt"
+            : `${d.minutesUntil} min`
+          : d.estimatedTime;
+      const liveDot = d.realtime ? "● " : "";
+      return `<div class="board-row">
+        <div class="board-line-pill${isTram ? " is-tram" : ""}">${escapeHtml(d.routeShortName)}</div>
+        <div class="board-dest">${escapeHtml(d.headsign)}</div>
+        <div class="board-eta">
+          <div class="board-eta-min${etaCls}">${liveDot}${escapeHtml(mainEta)}</div>
+          <div class="board-eta-clock">${escapeHtml(d.estimatedTime)}${isLate ? ` (aik. ${escapeHtml(d.scheduledTime)})` : ""}</div>
+        </div>
+      </div>`;
+    })
+    .join("");
+}
+
+// Bottom Sheet Swipe-Down Gesture
+let sheetTouchStartY = null;
+els.infoCardHandle.addEventListener("touchstart", (e) => {
+  sheetTouchStartY = e.touches[0].clientY;
+}, { passive: true });
+els.infoCardHandle.addEventListener("touchmove", (e) => {
+  if (sheetTouchStartY === null) return;
+  if (e.touches[0].clientY - sheetTouchStartY > 55) {
+    sheetTouchStartY = null;
+    closeInfoCard();
+  }
+}, { passive: true });
+els.infoCardHandle.addEventListener("touchend", () => { sheetTouchStartY = null; });
+
+// Route Picker Modal (#1 Omat linjat + Favorites + #7 Accessibility Icons)
 const BUS_SVG = `<svg viewBox="0 0 24 24" width="25" height="25" fill="currentColor">
   <path d="M4 16c0 .88.39 1.67 1 2.22V20c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1h8v1c0 .55.45 1 1 1h1c.55 0 1-.45 1-1v-1.78c.61-.55 1-1.34 1-2.22V6c0-3.5-3.58-4-8-4s-8 .5-8 4v10zm3.5 1c-.83 0-1.5-.67-1.5-1.5S6.67 14 7.5 14s1.5.67 1.5 1.5S8.33 17 7.5 17zm9 0c-.83 0-1.5-.67-1.5-1.5s.67-1.5 1.5-1.5 1.5.67 1.5 1.5-.67 1.5-1.5 1.5zm1.5-6H6V6h12v5z"/>
 </svg>`;
@@ -1908,12 +2657,16 @@ function renderRouteRowHtml(r, activeCounts) {
       ? `<span class="route-saved-badge">📍 ${escapeHtml(savedForRoute.map((p) => p.label).join(", "))}</span>`
       : "";
   const tramTag = isTram ? `<span class="route-tram-tag">Ratikka</span>` : "";
+  const accessIcons =
+    r.wheelchairAccessible || r.bikesAllowed
+      ? `<span class="route-access-tags">${r.wheelchairAccessible ? "♿" : ""}${r.bikesAllowed ? "🚲" : ""}</span>`
+      : "";
 
   return `<div class="route-row-wrap${isActive ? " active" : ""}">
     <button class="route-item" data-route-id="${escapeHtml(r.id)}">
       <div class="route-bus-icon${isTram ? " is-tram" : ""}">${isTram ? TRAM_SVG : BUS_SVG}</div>
       <div class="route-item-text">
-        <div class="route-item-num">${escapeHtml(r.shortName)}${tramTag}</div>
+        <div class="route-item-num">${escapeHtml(r.shortName)}${tramTag}${accessIcons}</div>
         <div class="route-item-name">${escapeHtml(r.longName || state.currentCity.brandSubtitle)}</div>
         ${savedBadge}
       </div>
@@ -1926,7 +2679,10 @@ function renderRouteRowHtml(r, activeCounts) {
 function renderRouteList(query) {
   const q = query.trim().toLowerCase();
   const activeCounts = new Map();
+  let totalCityBuses = 0;
   for (const v of state.vehicles.values()) {
+    if (v.mode === "RAIL") continue;
+    totalCityBuses++;
     activeCounts.set(v.routeId, (activeCounts.get(v.routeId) || 0) + 1);
   }
 
@@ -1937,8 +2693,8 @@ function renderRouteList(query) {
     ? `Ajossa olevat linjat (${activeRouteCount}) ✓`
     : `Näytä kaikki ajossa olevat linjat (${activeRouteCount})`;
 
-  const totalLive = state.vehicles.size;
   let html = "";
+  const cityFavIds = getFavoriteRouteIds(state.currentCity.id).filter((id) => state.routesById.has(id));
 
   if (!q) {
     html += `<button class="route-item standalone${!state.selectedRouteId ? " active" : ""}" data-route-id="">
@@ -1947,8 +2703,23 @@ function renderRouteList(query) {
         <div class="route-item-num">Kaikki linjat</div>
         <div class="route-item-name">Näytä kaikki (${escapeHtml(state.currentCity.name)})</div>
       </div>
-      <span class="route-active-pill${totalLive === 0 ? " none" : ""}">${totalLive} ajossa</span>
+      <span class="route-active-pill${totalCityBuses === 0 ? " none" : ""}">${totalCityBuses} ajossa</span>
     </button>`;
+
+    // #1 Combined "Omat suosikkilinjat" view on map!
+    if (cityFavIds.length > 0) {
+      let favBusTotal = 0;
+      for (const id of cityFavIds) favBusTotal += activeCounts.get(id) || 0;
+      const favNames = cityFavIds.map((id) => state.routesById.get(id)?.shortName || id).join(", ");
+      html += `<button class="route-item standalone${state.selectedRouteId === FAVORITES_VIEW_ID ? " active" : ""}" data-route-id="${FAVORITES_VIEW_ID}">
+        <div class="route-bus-icon" style="color:var(--star-gold);font-size:22px">★</div>
+        <div class="route-item-text">
+          <div class="route-item-num">Omat suosikkilinjat</div>
+          <div class="route-item-name">Näytä kartalla vain: ${escapeHtml(favNames)}</div>
+        </div>
+        <span class="route-active-pill${favBusTotal === 0 ? " none" : ""}">${favBusTotal} ajossa</span>
+      </button>`;
+    }
   }
 
   const filtered = state.routes.filter((r) => {
@@ -1966,9 +2737,7 @@ function renderRouteList(query) {
   if (favList.length > 0) {
     html += `<div class="list-section-heading">★ Suosikkilinjat</div>`;
     html += favList.map((r) => renderRouteRowHtml(r, activeCounts)).join("");
-    if (otherList.length > 0) {
-      html += `<div class="list-section-heading">Kaikki linjat</div>`;
-    }
+    if (otherList.length > 0) html += `<div class="list-section-heading">Kaikki linjat</div>`;
   }
 
   html += otherList.map((r) => renderRouteRowHtml(r, activeCounts)).join("");
@@ -1994,7 +2763,7 @@ function renderRouteList(query) {
   });
 }
 
-// Stop Search Modal with Favorite Stops (#1) + GPS Nearest Stops (#8)
+// Stop Search Modal
 function openStopModal() {
   els.stopSearchInput.value = "";
   updateNearStopsButtonLabel();
@@ -2042,7 +2811,6 @@ function renderStopList(query) {
   let html = "";
 
   if (!q) {
-    // 1. Favorite stops at top (#1)
     const favStopIds = state.favStops[state.currentCity.id] || [];
     const favStopObjs = favStopIds.map((id) => state.stopsById.get(id)).filter(Boolean);
     if (favStopObjs.length > 0) {
@@ -2057,7 +2825,6 @@ function renderStopList(query) {
         .join("");
     }
 
-    // 2. Nearest stops via GPS (#8) or central stops
     if (state.userPos) {
       const [uLon, uLat] = state.userPos;
       const near = state.stops
@@ -2134,7 +2901,7 @@ function renderStopList(query) {
   });
 }
 
-// GPS Geolocation + Automatic City Suggestion (#11)
+// GPS Geolocation + City Suggestion
 function checkGpsCitySuggestion(lat, lon) {
   if (state.dismissedCitySuggest) return;
   let closestCity = null;
@@ -2146,18 +2913,8 @@ function checkGpsCitySuggestion(lat, lon) {
       closestCity = c;
     }
   }
-  const curDist = window.haversineMeters(
-    lat,
-    lon,
-    state.currentCity.center[1],
-    state.currentCity.center[0]
-  );
-  if (
-    closestCity &&
-    closestCity.id !== state.currentCity.id &&
-    closestDist < 30000 &&
-    curDist > 30000
-  ) {
+  const curDist = window.haversineMeters(lat, lon, state.currentCity.center[1], state.currentCity.center[0]);
+  if (closestCity && closestCity.id !== state.currentCity.id && closestDist < 30000 && curDist > 30000) {
     state.suggestedCityId = closestCity.id;
     els.citySuggestText.textContent = `📍 Olet alueella ${closestCity.name} — vaihdetaanko?`;
     els.citySuggestBanner.classList.remove("hidden");
@@ -2176,6 +2933,11 @@ function updateUserLocationMarker(lat, lon) {
     userMarker.setLngLat(state.userPos);
   }
   checkGpsCitySuggestion(lat, lon);
+  if (state.selectedStopId) {
+    const st = state.stopsById.get(state.selectedStopId);
+    updateWalkLineToStop(st);
+    renderStopDepartures(state.selectedStopId);
+  }
 }
 
 function locateUser(flyToPos = true, onDone = null) {
@@ -2189,9 +2951,7 @@ function locateUser(flyToPos = true, onDone = null) {
     (pos) => {
       const { latitude, longitude } = pos.coords;
       updateUserLocationMarker(latitude, longitude);
-      if (flyToPos) {
-        map.flyTo({ center: [longitude, latitude], zoom: 15, duration: 600 });
-      }
+      if (flyToPos) map.flyTo({ center: [longitude, latitude], zoom: 15, duration: 600 });
       if (onDone) onDone(true);
     },
     () => {
@@ -2203,15 +2963,12 @@ function locateUser(flyToPos = true, onDone = null) {
   );
 }
 
-// Direct Browser WebSocket MQTT Connection + Mobile Wakeup (#4)
+// Direct Browser WebSocket MQTT Connection (City Buses/Trams + Optional VR Trains!)
 function connectDirectMqtt() {
   if (mqttClient) {
-    try {
-      mqttClient.end(true);
-    } catch {
-      // Ignore
-    }
+    try { mqttClient.end(true); } catch { /* ignore */ }
   }
+  state.trainsSubscribed = false;
   const clientId = "jouko-pwa-" + Math.random().toString(16).slice(2, 10);
   mqttClient = window.mqtt.connect(MQTT_WSS_URL, {
     clientId,
@@ -2228,17 +2985,21 @@ function connectDirectMqtt() {
 
   mqttClient.on("close", () => {
     state.mqttConnected = false;
+    state.trainsSubscribed = false;
     updateLiveBadge();
   });
 
   mqttClient.on("offline", () => {
     state.mqttConnected = false;
+    state.trainsSubscribed = false;
     updateLiveBadge();
   });
 
   mqttClient.on("message", (topic, payload) => {
+    const isVrTrain = topic.startsWith("/gtfsrt/vp/digitraffic/");
     const expectedPrefix = state.currentCity.mqttTopic.replace(/#$/, "");
-    if (!topic.startsWith(expectedPrefix)) return;
+    if (!isVrTrain && !topic.startsWith(expectedPrefix)) return;
+    if (isVrTrain && !state.showTrains) return;
 
     try {
       const feed = window.GtfsRtDecoder.decodeFeedMessage(payload);
@@ -2263,6 +3024,45 @@ function connectDirectMqtt() {
           continue;
         }
 
+        // Filter VR trains to within 65 km of active city center
+        if (isVrTrain) {
+          const distM = window.haversineMeters(
+            lat,
+            lon,
+            state.currentCity.center[1],
+            state.currentCity.center[0]
+          );
+          if (distM > VR_RADIUS_METERS) continue;
+
+          const trainNum = String(vp.vehicle?.id || topicVehicleId || entity.id || "");
+          if (!trainNum) continue;
+          const shortName = topicShortName || trainNum;
+          const speedMs = typeof vp.position.speed === "number" ? vp.position.speed : 0;
+          state.vehicles.set(`vr_${trainNum}`, {
+            vehicleId: `vr_${trainNum}`,
+            routeId: `vr_${shortName}`,
+            routeShortName: shortName,
+            routeLongName: "VR Lähijuna / Kaukoliikenne",
+            mode: "RAIL",
+            directionId: topicDir,
+            headsign: topicHeadsign || (topicRouteId ? topicRouteId.replace(/_/g, " ") : ""),
+            tripId: vp.trip?.tripId || topicTripId || "",
+            lat: Math.round(lat * 1e6) / 1e6,
+            lon: Math.round(lon * 1e6) / 1e6,
+            bearing: typeof vp.position.bearing === "number" ? Math.round(vp.position.bearing) : null,
+            speedKmh: Math.max(0, Math.round(speedMs * 3.6)),
+            stopId: null,
+            nextStopName: null,
+            currentStopSequence: null,
+            currentStatus: "IN_TRANSIT_TO",
+            timestamp: vp.timestamp ? Number(vp.timestamp) : Math.floor(now / 1000),
+            receivedAt: now,
+            delayMinutes: null,
+          });
+          changed = true;
+          continue;
+        }
+
         const vehicleId = String(vp.vehicle?.id || entity.id || topicVehicleId || "");
         if (!vehicleId) continue;
 
@@ -2278,7 +3078,7 @@ function connectDirectMqtt() {
         const nextStop = stopId ? state.stopsById.get(stopId) : null;
         const speedMs = typeof vp.position.speed === "number" ? vp.position.speed : 0;
 
-        const vehicleObj = {
+        state.vehicles.set(vehicleId, {
           vehicleId,
           routeId,
           routeShortName: routeMeta?.shortName || topicShortName || routeId || "?",
@@ -2304,9 +3104,7 @@ function connectDirectMqtt() {
           timestamp: vp.timestamp ? Number(vp.timestamp) : Math.floor(now / 1000),
           receivedAt: now,
           delayMinutes: null,
-        };
-
-        state.vehicles.set(vehicleId, vehicleObj);
+        });
         changed = true;
       }
 
@@ -2317,7 +3115,6 @@ function connectDirectMqtt() {
   });
 }
 
-// Mobile screen-unlock & network wakeup (#4 & #15)
 function wakeRealtimeConnection() {
   updateLiveBadge();
   if (!navigator.onLine) return;
@@ -2325,8 +3122,14 @@ function wakeRealtimeConnection() {
     connectDirectMqtt();
   } else if (state.subscribedTopic) {
     mqttClient.subscribe(state.subscribedTopic, { qos: 0 });
+    if (state.showTrains) mqttClient.subscribe(VR_MQTT_TOPIC, { qos: 0 });
   }
-  if (state.selectedRouteId) refreshSavedPlacesNearestEta();
+  if (state.selectedRouteId && state.selectedRouteId !== FAVORITES_VIEW_ID) {
+    refreshSavedPlacesNearestEta();
+  }
+  if (state.goVehicleId || state.boardStopId || state.activeAlarm) {
+    setWakeLock(true);
+  }
 }
 
 document.addEventListener("visibilitychange", () => {
@@ -2360,6 +3163,7 @@ els.closeMenuBtn.addEventListener("click", closeMenu);
 els.menuOverlay.addEventListener("click", (e) => {
   if (e.target === els.menuOverlay) closeMenu();
 });
+els.toggleTrainsBtn.addEventListener("click", () => setShowTrains(!state.showTrains));
 
 document.querySelectorAll(".theme-seg-btn").forEach((btn) => {
   btn.addEventListener("click", () => applyTheme(btn.dataset.themeChoice, true));
@@ -2367,11 +3171,8 @@ document.querySelectorAll(".theme-seg-btn").forEach((btn) => {
 
 els.brandBtn.addEventListener("click", () => {
   stopFollowingBus();
-  if (state.selectedRouteId) {
-    selectRoute(null);
-  } else {
-    map.flyTo({ center: state.currentCity.center, zoom: state.currentCity.zoom, duration: 550 });
-  }
+  if (state.selectedRouteId) selectRoute(null);
+  else map.flyTo({ center: state.currentCity.center, zoom: state.currentCity.zoom, duration: 550 });
 });
 
 els.selectRouteBtn.addEventListener("click", openRouteModal);
@@ -2385,6 +3186,10 @@ els.onlyActiveRoutesBtn.addEventListener("click", () => {
 els.directionToggleBtn.addEventListener("click", cycleDirection);
 els.clearRouteBtn.addEventListener("click", () => selectRoute(null));
 els.stopFollowBtn.addEventListener("click", stopFollowingBus);
+els.cancelAlarmBtn.addEventListener("click", () => {
+  cancelActiveAlarm();
+  showToast("Hälytys poistettu");
+});
 
 els.citySuggestAcceptBtn.addEventListener("click", () => {
   if (state.suggestedCityId) switchCity(state.suggestedCityId, true);
@@ -2395,6 +3200,12 @@ els.citySuggestDismissBtn.addEventListener("click", () => {
 });
 
 els.closeInfoCardBtn.addEventListener("click", closeInfoCard);
+els.infoCardAlarmBtn.addEventListener("click", () => {
+  if (state.selectedStopId) armDepartureAlarm(state.selectedStopId);
+});
+els.infoCardBoardBtn.addEventListener("click", () => {
+  if (state.selectedStopId) openBoardMode(state.selectedStopId);
+});
 els.infoCardFavBtn.addEventListener("click", () => {
   if (!state.selectedStopId) return;
   const added = toggleFavoriteStop(state.currentCity.id, state.selectedStopId);
@@ -2443,6 +3254,14 @@ els.placeUseGpsBtn.addEventListener("click", () => {
   );
 });
 
+els.closeGoBtn.addEventListener("click", closeGoMode);
+els.goWakeLockBtn.addEventListener("click", () => setWakeLock(!state.wakeLock));
+els.goShareBtn.addEventListener("click", () => {
+  const v = state.goVehicleId ? state.vehicles.get(state.goVehicleId) : null;
+  if (v) shareVehicleLive(v);
+});
+
+els.closeBoardBtn.addEventListener("click", closeBoardMode);
 els.locateBtn.addEventListener("click", () => locateUser(true));
 
 els.toggleStopsBtn.classList.add("active");
@@ -2457,6 +3276,8 @@ els.toggleStopsBtn.addEventListener("click", () => {
 
 document.addEventListener("keydown", (e) => {
   if (e.key === "Escape") {
+    closeBoardMode();
+    closeGoMode();
     closeMenu();
     closeRouteModal();
     closeStopModal();
@@ -2485,11 +3306,18 @@ async function init() {
     els.dataUpdatedText.textContent = "Aikataulut: paikallinen välimuisti";
   }
 
-  const m = /^#linja=(.+)$/.exec(window.location.hash);
-  const initialRoute = m ? decodeURIComponent(m[1]) : null;
-  const savedCityId = getSavedCityId();
+  const hash = window.location.hash || "";
+  let initialHashState = null;
+  if (/^#taulu=(.+)$/.test(hash)) {
+    initialHashState = { boardStopId: decodeURIComponent(hash.slice(7)) };
+  } else if (hash === "#suosikit") {
+    initialHashState = { favorites: true };
+  } else if (/^#linja=(.+)$/.test(hash)) {
+    initialHashState = { routeId: decodeURIComponent(hash.slice(7)) };
+  }
 
-  await switchCity(savedCityId, false, initialRoute);
+  const savedCityId = getSavedString(STORAGE_KEYS.city, "lappeenranta");
+  await switchCity(savedCityId, false, initialHashState);
 
   if ("serviceWorker" in navigator) {
     const hadController = Boolean(navigator.serviceWorker.controller);

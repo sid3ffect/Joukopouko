@@ -434,11 +434,26 @@ body,
   z-index: 1;
 }
 
-/* Follow Banner */
-.follow-banner {
+/* Map Bottom-Left Status Stack (Alarm + Follow + City Suggest) */
+.map-status-stack {
   position: absolute;
-  bottom: 36px;
   left: 12px;
+  right: 72px;
+  bottom: 36px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  z-index: 610;
+  pointer-events: none;
+}
+
+.map-status-stack > * {
+  pointer-events: auto;
+}
+
+.follow-banner,
+.alarm-banner {
   background: rgba(17, 19, 24, 0.92);
   color: #fff;
   border-radius: 999px;
@@ -448,8 +463,13 @@ body,
   gap: 8px;
   font-size: 12.5px;
   font-weight: 600;
-  z-index: 600;
   box-shadow: var(--shadow-md);
+  max-width: 100%;
+}
+
+.alarm-banner {
+  background: #b45309;
+  border: 1.5px solid #fde68a;
 }
 
 .follow-pulse {
@@ -458,26 +478,23 @@ body,
   border-radius: 50%;
   background: #4ade80;
   animation: pulse-live 1.6s infinite;
+  flex-shrink: 0;
 }
 
 .follow-stop-btn {
   appearance: none;
   border: none;
-  background: rgba(255, 255, 255, 0.18);
+  background: rgba(255, 255, 255, 0.22);
   color: #fff;
   border-radius: 999px;
   padding: 4px 10px;
   font-size: 11.5px;
   font-weight: 700;
   cursor: pointer;
+  flex-shrink: 0;
 }
 
-/* GPS City Auto-Suggestion Banner */
 .city-suggest-banner {
-  position: absolute;
-  left: 12px;
-  right: 72px;
-  bottom: 36px;
   max-width: 340px;
   background: var(--surface-elevated);
   color: var(--ink);
@@ -487,7 +504,6 @@ body,
   display: flex;
   align-items: center;
   gap: 8px;
-  z-index: 610;
   box-shadow: var(--shadow-md);
 }
 
@@ -601,6 +617,19 @@ body,
 
 .bus-badge-wrap.is-tram .bus-heading-arrow {
   border-bottom-color: #da2128;
+}
+
+.bus-badge-wrap.is-rail .bus-pill {
+  background: #00a14b;
+  width: auto;
+  min-width: 34px;
+  padding: 0 7px;
+  border-radius: 15px;
+  font-size: 11px;
+}
+
+.bus-badge-wrap.is-rail .bus-heading-arrow {
+  border-bottom-color: #00a14b;
 }
 
 .bus-badge-wrap.selected .bus-pill {
@@ -741,6 +770,7 @@ body,
   flex-shrink: 0;
 }
 
+.card-tool-btn,
 .card-fav-btn,
 .card-close-btn {
   appearance: none;
@@ -755,6 +785,12 @@ body,
   justify-content: center;
   cursor: pointer;
   flex-shrink: 0;
+  font-size: 16px;
+}
+
+.card-tool-btn.active {
+  background: rgba(245, 158, 11, 0.2);
+  color: var(--warn-amber);
 }
 
 .card-fav-btn {
@@ -1743,6 +1779,425 @@ body,
 .maplibregl-ctrl-bottom-left {
   left: 6px;
   bottom: 4px;
+}
+
+/* Walk-to-Stop Feasibility Badge (#2) */
+.walk-badge {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  font-size: 12.5px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  background: var(--surface-subtle);
+}
+
+.walk-badge.ok {
+  background: rgba(22, 163, 74, 0.14);
+  color: var(--live-green);
+}
+
+.walk-badge.tight {
+  background: rgba(217, 119, 6, 0.16);
+  color: var(--warn-amber);
+}
+
+.walk-badge.miss {
+  background: rgba(220, 38, 38, 0.14);
+  color: #ef4444;
+}
+
+/* Bus Timeline Alarm Bell (#3) */
+.bus-tl-wrap {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.bus-tl-wrap .bus-tl-row {
+  flex: 1;
+  min-width: 0;
+}
+
+.bus-tl-bell {
+  appearance: none;
+  border: none;
+  background: transparent;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0.55;
+  flex-shrink: 0;
+}
+
+.bus-tl-bell:hover,
+.bus-tl-bell.armed {
+  opacity: 1;
+  background: rgba(245, 158, 11, 0.2);
+}
+
+/* Drawer VR Trains Toggle */
+.drawer-toggle-row {
+  width: 100%;
+  appearance: none;
+  border: 1.5px solid var(--border);
+  border-radius: 11px;
+  background: var(--surface-elevated);
+  color: var(--ink);
+  padding: 11px 13px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 700;
+}
+
+.drawer-toggle-row.active {
+  border-color: #00a14b;
+  background: rgba(0, 161, 75, 0.12);
+}
+
+.toggle-switch-pill {
+  font-size: 11.5px;
+  font-weight: 800;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-subtle);
+  color: var(--ink-muted);
+}
+
+.drawer-toggle-row.active .toggle-switch-pill {
+  background: #00a14b;
+  color: #fff;
+}
+
+.route-access-tags {
+  display: inline-flex;
+  gap: 4px;
+  margin-left: 6px;
+  font-size: 12px;
+  vertical-align: middle;
+}
+
+/* GO Mode Fullscreen Overlay (#4) */
+.go-overlay {
+  position: fixed;
+  inset: 0;
+  background: #0b1120;
+  color: #f8fafc;
+  z-index: 1400;
+  display: flex;
+  flex-direction: column;
+}
+
+.go-header {
+  background: var(--jouko-pink);
+  padding: calc(12px + var(--safe-top)) 14px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.go-header-left {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.go-line-badge {
+  min-width: 40px;
+  height: 40px;
+  padding: 0 10px;
+  border-radius: 20px;
+  background: #111318;
+  color: #fff;
+  border: 2px solid #fff;
+  font-size: 17px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.go-line-badge.is-tram { background: #da2128; }
+.go-line-badge.is-rail { background: #00a14b; }
+
+.go-title {
+  font-size: 16px;
+  font-weight: 800;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.go-status {
+  font-size: 12px;
+  opacity: 0.92;
+  margin-top: 2px;
+}
+
+.go-close-btn {
+  appearance: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.45);
+  background: rgba(0, 0, 0, 0.25);
+  color: #fff;
+  border-radius: 999px;
+  padding: 7px 13px;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.go-hero {
+  background: #131c31;
+  padding: 18px 16px;
+  border-bottom: 1px solid #24324d;
+  text-align: center;
+}
+
+.go-hero-kicker {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+}
+
+.go-hero-big {
+  font-size: 30px;
+  font-weight: 800;
+  margin-top: 4px;
+  color: #4ade80;
+  line-height: 1.15;
+}
+
+.go-hero-sub {
+  font-size: 14px;
+  color: #e2e8f0;
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.go-body {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 16px;
+}
+
+.go-section-label {
+  font-size: 11.5px;
+  font-weight: 700;
+  color: #94a3b8;
+  margin-bottom: 10px;
+}
+
+.go-stops-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.go-stop-btn {
+  width: 100%;
+  appearance: none;
+  border: 1.5px solid #24324d;
+  background: #131c31;
+  color: #f8fafc;
+  border-radius: 12px;
+  padding: 12px 14px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  cursor: pointer;
+  font-family: inherit;
+  text-align: left;
+}
+
+.go-stop-btn.armed {
+  border-color: #f59e0b;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.go-stop-name {
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.go-stop-eta {
+  font-size: 13px;
+  font-weight: 700;
+  color: #4ade80;
+  flex-shrink: 0;
+}
+
+.go-footer {
+  padding: 12px 14px calc(12px + var(--safe-bottom));
+  background: #0f172a;
+  border-top: 1px solid #24324d;
+  display: flex;
+  gap: 10px;
+}
+
+.go-footer-btn {
+  flex: 1;
+  min-height: 44px;
+  appearance: none;
+  border: 1.5px solid #334155;
+  background: #1e293b;
+  color: #f8fafc;
+  border-radius: 10px;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.go-footer-btn.active {
+  border-color: #4ade80;
+  background: rgba(22, 163, 74, 0.25);
+}
+
+.go-footer-btn.primary {
+  border-color: var(--jouko-pink);
+  background: var(--jouko-pink);
+}
+
+/* Kiosk / Wallboard Departure Display (#6) */
+.board-overlay {
+  position: fixed;
+  inset: 0;
+  background: #090d16;
+  color: #f8fafc;
+  z-index: 1450;
+  display: flex;
+  flex-direction: column;
+}
+
+.board-header {
+  background: var(--jouko-pink);
+  padding: calc(16px + var(--safe-top)) 20px 16px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+}
+
+.board-stop-name {
+  font-size: clamp(22px, 4vw, 34px);
+  font-weight: 800;
+  line-height: 1.1;
+}
+
+.board-meta {
+  font-size: 13px;
+  opacity: 0.9;
+  margin-top: 4px;
+}
+
+.board-header-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+
+.board-clock {
+  font-size: clamp(22px, 3.6vw, 32px);
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.board-close-btn {
+  appearance: none;
+  border: 1.5px solid rgba(255, 255, 255, 0.5);
+  background: rgba(0, 0, 0, 0.25);
+  color: #fff;
+  border-radius: 999px;
+  padding: 8px 14px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.board-rows {
+  flex: 1;
+  overflow-y: auto;
+  padding: 16px 20px calc(20px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.board-row {
+  background: #131b2e;
+  border: 1px solid #24324d;
+  border-radius: 14px;
+  padding: 14px 18px;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.board-line-pill {
+  min-width: 58px;
+  height: 48px;
+  padding: 0 12px;
+  border-radius: 24px;
+  background: var(--jouko-pink);
+  color: #fff;
+  font-size: 22px;
+  font-weight: 800;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.board-line-pill.is-tram { background: #da2128; }
+
+.board-dest {
+  flex: 1;
+  min-width: 0;
+  font-size: clamp(18px, 3vw, 26px);
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.board-eta {
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+
+.board-eta-min {
+  font-size: clamp(22px, 3.5vw, 32px);
+  font-weight: 800;
+  color: #f8fafc;
+}
+
+.board-eta-min.is-live { color: #4ade80; }
+.board-eta-min.is-late { color: #fbbf24; }
+
+.board-eta-clock {
+  font-size: 13px;
+  color: #94a3b8;
+  font-weight: 600;
 }
 
 /* Desktop Floating Card Layout */
