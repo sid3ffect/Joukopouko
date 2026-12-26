@@ -77,6 +77,8 @@
     return (h >>> 0) % bucketCount;
   }
 
+  const MAX_BUCKET_CACHE = 48;
+
   class ScheduleEngine {
     constructor() {
       this.cityId = null;
@@ -91,7 +93,19 @@
       this.cityId = cityId;
       this.calendarsData = null;
       this.calendarsPromise = null;
+      this.bucketCache.clear();
       this.tripTimings.clear();
+    }
+
+    _cacheBucket(cacheKey, bucketObj) {
+      if (this.bucketCache.has(cacheKey)) {
+        this.bucketCache.delete(cacheKey);
+      }
+      this.bucketCache.set(cacheKey, bucketObj);
+      while (this.bucketCache.size > MAX_BUCKET_CACHE) {
+        const oldestKey = this.bucketCache.keys().next().value;
+        this.bucketCache.delete(oldestKey);
+      }
     }
 
     registerRouteTrips(tripsObj) {
@@ -115,11 +129,14 @@
         .then((json) => {
           if (this.cityId === targetCity) {
             this.calendarsData = json;
+            return true;
           }
-          return true;
+          return false;
         })
         .catch((err) => {
-          this.calendarsPromise = null;
+          if (this.cityId === targetCity) {
+            this.calendarsPromise = null;
+          }
           console.warn("[ScheduleEngine] calendars load failed:", err);
           return false;
         });
@@ -129,18 +146,22 @@
 
     async loadStopBucket(cityId, stopId) {
       const ok = await this.ensureCalendarsLoaded(cityId);
-      if (!ok || !this.calendarsData) return null;
+      if (!ok || !this.calendarsData || this.cityId !== cityId) return null;
       const bucketCount = this.calendarsData.bucketCount || 128;
       const bIdx = hashStopBucket(stopId, bucketCount);
       const cacheKey = `${cityId}:${bIdx}`;
 
       let bucketObj = this.bucketCache.get(cacheKey);
-      if (!bucketObj) {
+      if (bucketObj) {
+        // Refresh LRU position on hit
+        this._cacheBucket(cacheKey, bucketObj);
+      } else {
         try {
           const res = await fetch(`./data/${encodeURIComponent(cityId)}/stop-buckets/${bIdx}.json`);
           if (!res.ok) return null;
           bucketObj = await res.json();
-          this.bucketCache.set(cacheKey, bucketObj);
+          if (this.cityId !== cityId) return null;
+          this._cacheBucket(cacheKey, bucketObj);
         } catch {
           return null;
         }

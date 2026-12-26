@@ -3,39 +3,13 @@
 (function (root) {
   const DEFAULT_API_KEY = "3d0fed71ad8b4c7ea2bd8adfbd0b5055";
   const DEFAULT_BASE_URL = "https://api.digitransit.fi";
-  const KEY_STORAGE = "jouko_digitransit_key";
-  const BASE_STORAGE = "jouko_digitransit_base";
 
   function getApiKey() {
-    try {
-      const saved = localStorage.getItem(KEY_STORAGE);
-      if (saved && saved.trim()) return saved.trim();
-    } catch { /* ignore */ }
     return DEFAULT_API_KEY;
   }
 
-  function setApiKey(val) {
-    try {
-      const clean = (val || "").trim();
-      if (!clean || clean === DEFAULT_API_KEY) localStorage.removeItem(KEY_STORAGE);
-      else localStorage.setItem(KEY_STORAGE, clean);
-    } catch { /* ignore */ }
-  }
-
-  function getBaseUrl() {
-    try {
-      const saved = localStorage.getItem(BASE_STORAGE);
-      if (saved && /^https?:\/\//i.test(saved.trim())) return saved.trim().replace(/\/+$/, "");
-    } catch { /* ignore */ }
-    return DEFAULT_BASE_URL;
-  }
-
-  function setBaseUrl(val) {
-    try {
-      const clean = (val || "").trim().replace(/\/+$/, "");
-      if (!clean || clean === DEFAULT_BASE_URL) localStorage.removeItem(BASE_STORAGE);
-      else localStorage.setItem(BASE_STORAGE, clean);
-    } catch { /* ignore */ }
+  function setApiKey() {
+    // API key UI removed; default subscription key is used automatically.
   }
 
   function stripFeedPrefix(gtfsId) {
@@ -92,17 +66,28 @@
     if (key) headers["digitransit-subscription-key"] = key;
 
     const body = variables ? { query, variables } : { query };
-    const res = await fetch(`${getBaseUrl()}/routing/v2/finland/gtfs/v1`, {
-      method: "POST",
-      headers,
-      body: JSON.stringify(body),
-    });
+    let res;
+    try {
+      res = await fetch(`${DEFAULT_BASE_URL}/routing/v2/finland/gtfs/v1`, {
+        method: "POST",
+        headers,
+        body: JSON.stringify(body),
+      });
+    } catch {
+      throw new Error("Reittipalveluun ei saatu yhteyttä. Tarkista verkkoyhteys.");
+    }
     if (!res.ok) {
-      throw new Error(`Digitransit HTTP ${res.status}`);
+      if (res.status === 429) {
+        throw new Error("Reittipalvelussa on juuri nyt ruuhkaa. Yritä hetken kuluttua uudelleen.");
+      }
+      if (res.status >= 500) {
+        throw new Error("Reittipalvelu ei ole juuri nyt käytettävissä. Yritä hetken kuluttua uudelleen.");
+      }
+      throw new Error("Reittipalveluun ei saatu yhteyttä.");
     }
     const json = await res.json();
     if (json.errors && json.errors.length && !json.data) {
-      throw new Error(json.errors[0].message || "Digitransit GraphQL error");
+      throw new Error("Reittitietojen haku ei onnistunut. Yritä hetken kuluttua uudelleen.");
     }
     return json.data || {};
   }
@@ -236,8 +221,18 @@
     const key = getApiKey();
     if (key) headers["digitransit-subscription-key"] = key;
 
-    const res = await fetch(`${getBaseUrl()}/geocoding/v1/autocomplete?${params.toString()}`, { headers });
-    if (!res.ok) throw new Error(`Geocoding HTTP ${res.status}`);
+    let res;
+    try {
+      res = await fetch(`${DEFAULT_BASE_URL}/geocoding/v1/autocomplete?${params.toString()}`, { headers });
+    } catch {
+      throw new Error("Osoitehakuun ei saatu yhteyttä. Tarkista verkkoyhteys.");
+    }
+    if (!res.ok) {
+      if (res.status === 429) {
+        throw new Error("Osoitehaussa on juuri nyt ruuhkaa. Yritä hetken kuluttua uudelleen.");
+      }
+      throw new Error("Osoitehakuun ei saatu yhteyttä.");
+    }
     const data = await res.json();
     return (data.features || [])
       .filter((f) => f.geometry && Array.isArray(f.geometry.coordinates))
@@ -458,8 +453,6 @@
     DEFAULT_BASE_URL,
     getApiKey,
     setApiKey,
-    getBaseUrl,
-    setBaseUrl,
     decodePolyline,
     fetchCityAlerts,
     geocodeAutocomplete,

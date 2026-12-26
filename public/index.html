@@ -2,13 +2,13 @@
 <html lang="fi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#E6007E" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#0F4C81" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="apple-mobile-web-app-title" content="Jouko" />
-  <meta name="description" content="Reaaliaikainen bussien, ratikoiden ja VR-junien GPS-seuranta 10 Suomen kaupungissa." />
-  <title>Jouko – Bussiseuranta</title>
+  <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+  <meta name="apple-mobile-web-app-title" content="Repa" />
+  <meta name="description" content="Reaaliaikainen joukkoliikenteen seuranta ja reittihaku 10 Suomen kaupungissa sekä VR-junissa." />
+  <title>Repa – Joukkoliikenne</title>
 
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" type="image/svg+xml" href="./icons/icon.svg" />
@@ -16,7 +16,7 @@
 
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@500;600;700;800&display=swap" rel="stylesheet" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@600;700&display=swap" rel="stylesheet" />
 
   <link
     rel="stylesheet"
@@ -26,102 +26,337 @@
 </head>
 <body>
   <div id="app">
-    <!-- Jouko Signature Magenta Header -->
-    <header class="app-header">
-      <div class="header-left">
-        <button id="menuBtn" class="icon-btn" aria-label="Avaa valikko ja asetukset" title="Valikko / Kaupunki / Teema">
-          <svg viewBox="0 0 24 24" width="23" height="23" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
-            <line x1="3" y1="6" x2="21" y2="6" />
-            <line x1="3" y1="12" x2="21" y2="12" />
-            <line x1="3" y1="18" x2="21" y2="18" />
-          </svg>
-        </button>
-        <button id="brandBtn" class="brand-btn" title="Näytä kaikki linjat">Jouko</button>
-      </div>
-      <div class="header-center">
-        <span id="headerTitle" class="header-title">Kaikki linjat</span>
-        <span id="headerCity" class="header-city">Lappeenranta</span>
-      </div>
-      <div class="header-actions">
-        <span id="liveBadge" class="live-badge connecting" title="Reaaliaikainen GPS-yhteys">
-          <span class="live-dot"></span>
-          <span id="liveCount">Yhdistää…</span>
-        </span>
-        <button id="stopSearchBtn" class="icon-btn" aria-label="Hae pysäkkiä" title="Hae pysäkkiä">
-          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="11" cy="11" r="7" />
-            <line x1="21" y1="21" x2="16.65" y2="16.65" />
-          </svg>
-        </button>
-      </div>
-    </header>
+    <!-- Left Side Panel on Desktop (>=1024px) / Bottom Tab Sheet on Mobile (<1024px) -->
+    <aside id="sidePanel" class="side-panel" aria-label="Navigaatio ja tiedot">
+      <!-- Desktop Brand & City Header (Hidden on Mobile where floating pill is used) -->
+      <header class="panel-header">
+        <div class="panel-brand-row">
+          <button id="brandBtn" class="brand-btn" type="button" title="Keskitä kaupunkiin">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+                <rect width="24" height="24" rx="6" fill="currentColor" />
+                <path d="M7.5 17V7h5.2c2.1 0 3.5 1.15 3.5 3.05 0 1.45-.82 2.45-2.18 2.82L16.8 17h-2.45l-2.48-3.82H9.75V17H7.5zm2.25-5.65h2.7c.95 0 1.52-.48 1.52-1.3 0-.82-.57-1.28-1.52-1.28h-2.7v2.58z" fill="#fff" />
+                <circle cx="17.8" cy="6.4" r="2.2" fill="#7DD3FC" />
+              </svg>
+            </span>
+            <span class="brand-name">Repa</span>
+          </button>
 
-    <!-- Offline Notice Banner -->
-    <div id="offlineBanner" class="offline-banner hidden" role="status">
-      Ei verkkoyhteyttä — pysäkkiaikataulut toimivat välimuistista
-    </div>
-
-    <!-- Selected Route Direction & Compact Swipeable Chips Strip -->
-    <div id="directionBar" class="direction-bar hidden">
-      <div class="direction-row">
-        <button id="directionToggleBtn" class="direction-card" title="Käännä matkan suunta">
-          <span id="directionLabel" class="direction-label">LUT-Yliopisto → Matkakeskus</span>
-          <span id="directionSwapIcon" class="direction-swap" aria-hidden="true">
-            <span id="directionSwapText" class="direction-swap-text">Käännä</span>
-            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
-              <polyline points="17 1 21 5 17 9" />
-              <path d="M3 11V9a4 4 0 0 1 4-4h14" />
-              <polyline points="7 23 3 19 7 15" />
-              <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+          <button id="cityPickerBtn" class="city-pill-btn" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="cityModal" title="Vaihda kaupunki">
+            <span id="liveBadge" class="live-indicator connecting" role="status" aria-label="Yhteyden tila">
+              <span class="live-dot" aria-hidden="true"></span>
+            </span>
+            <span id="headerCity" class="city-pill-name">Lappeenranta</span>
+            <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="6 9 12 15 18 9" />
             </svg>
-          </span>
-        </button>
-        <button id="clearRouteBtn" class="clear-route-btn" aria-label="Näytä kaikki linjat" title="Näytä kaikki linjat">
-          <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
+          </button>
+
+          <div class="panel-header-actions">
+            <button id="stopSearchBtn" class="btn-icon" type="button" aria-label="Hae pysäkkiä" title="Hae pysäkkiä (Ctrl+K)">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+            </button>
+            <button id="menuBtn" class="btn-icon" type="button" aria-label="Avaa asetukset" aria-haspopup="dialog" aria-expanded="false" aria-controls="menuOverlay" title="Asetukset">
+              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="4" y1="7" x2="20" y2="7" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <line x1="4" y1="17" x2="20" y2="17" />
+              </svg>
+            </button>
+          </div>
+        </div>
+
+        <div class="panel-sub-status">
+          <span id="headerTitle" class="panel-context-label">Kaikki linjat</span>
+          <span id="liveCount" class="panel-live-meta">Yhdistetään…</span>
+        </div>
+
+        <!-- Desktop 3-Tab Navigation -->
+        <nav class="panel-tabs" role="tablist" aria-label="Päänäkymät">
+          <button id="tabBtnLines" class="panel-tab active" role="tab" aria-selected="true" aria-controls="tabLines" data-panel-tab="lines" type="button">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <rect x="4" y="3" width="16" height="14" rx="3" />
+              <path d="M4 11h16" />
+              <path d="M8 17v3" />
+              <path d="M16 17v3" />
+              <circle cx="8.5" cy="14" r="1" fill="currentColor" stroke="none" />
+              <circle cx="15.5" cy="14" r="1" fill="currentColor" stroke="none" />
+            </svg>
+            <span>Linjat</span>
+          </button>
+          <button id="tabBtnTrip" class="panel-tab" role="tab" aria-selected="false" aria-controls="tabTrip" data-panel-tab="trip" type="button">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="6" cy="19" r="2.5" />
+              <circle cx="18" cy="5" r="2.5" />
+              <path d="M8.5 19H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h5.5" />
+            </svg>
+            <span>Reittihaku</span>
+          </button>
+          <button id="tabBtnAlerts" class="panel-tab" role="tab" aria-selected="false" aria-controls="tabAlerts" data-panel-tab="alerts" type="button">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+              <line x1="12" y1="9" x2="12" y2="13" />
+              <line x1="12" y1="17" x2="12.01" y2="17" />
+            </svg>
+            <span>Tiedotteet</span>
+            <span id="tabAlertsBadge" class="tab-badge hidden">0</span>
+          </button>
+        </nav>
+      </header>
+
+      <!-- Mobile Sheet Header (Shown only on <1024px when side panel is open as a sheet) -->
+      <div class="mobile-sheet-header">
+        <div id="sidePanelHandle" class="sheet-handle-wrap" aria-hidden="true">
+          <div class="sheet-handle"></div>
+        </div>
+        <div class="mobile-sheet-title-row">
+          <h2 id="mobileSheetTitle" class="mobile-sheet-title">Linjat</h2>
+          <button id="closeSidePanelBtn" class="btn-icon" type="button" aria-label="Sulje näkymä">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Panel Body: Tabs + Desktop Docked Detail Card -->
+      <div class="panel-body">
+        <!-- Tab 1: Linjat -->
+        <section id="tabLines" class="tab-pane active" role="tabpanel" aria-labelledby="tabBtnLines">
+          <div class="panel-toolbar">
+            <div class="search-field">
+              <label for="routeSearchInput" class="sr-only">Hae linjaa tai määränpäätä</label>
+              <svg class="search-field-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="7" />
+                <line x1="21" y1="21" x2="16.65" y2="16.65" />
+              </svg>
+              <input
+                id="routeSearchInput"
+                type="search"
+                class="text-input has-icon"
+                placeholder="Hae linjaa tai määränpäätä…"
+                autocomplete="off"
+              />
+            </div>
+            <div class="filter-chip-row">
+              <button id="onlyActiveRoutesBtn" class="chip" type="button" aria-pressed="false">
+                <span class="chip-live-dot" aria-hidden="true"></span>
+                <span id="onlyActiveRoutesLabel">Vain ajossa</span>
+              </button>
+              <div id="modeFilterChips" class="mode-filter-group hidden" role="group" aria-label="Kulkumuotosuodatin"></div>
+            </div>
+          </div>
+          <div id="routeList" class="scroll-list"></div>
+        </section>
+
+        <!-- Tab 2: Reittihaku (Door-to-Door Trip Planner) -->
+        <section id="tabTrip" class="tab-pane hidden" role="tabpanel" aria-labelledby="tabBtnTrip">
+          <div class="panel-toolbar trip-form">
+            <div class="trip-inputs-grid">
+              <div class="trip-input-fields">
+                <div class="trip-input-row">
+                  <span class="trip-dot from" aria-hidden="true"></span>
+                  <label for="tripFromInput" class="sr-only">Lähtöpaikka</label>
+                  <input id="tripFromInput" type="search" class="trip-input" placeholder="Lähtöpaikka" autocomplete="off" />
+                  <button id="tripFromGpsBtn" class="btn-icon compact" type="button" aria-label="Käytä nykyistä sijaintia" title="Käytä nykyistä sijaintia">
+                    <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <circle cx="12" cy="12" r="3.5" />
+                      <line x1="12" y1="2" x2="12" y2="6" />
+                      <line x1="12" y1="18" x2="12" y2="22" />
+                      <line x1="2" y1="12" x2="6" y2="12" />
+                      <line x1="18" y1="12" x2="22" y2="12" />
+                    </svg>
+                  </button>
+                </div>
+                <div class="trip-input-row">
+                  <span class="trip-dot to" aria-hidden="true"></span>
+                  <label for="tripToInput" class="sr-only">Määränpää</label>
+                  <input id="tripToInput" type="search" class="trip-input" placeholder="Määränpää" autocomplete="off" />
+                </div>
+              </div>
+              <button id="tripSwapBtn" class="btn-icon trip-swap-btn" type="button" aria-label="Vaihda lähtöpaikka ja määränpää" title="Vaihda suunta">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <polyline points="7 16 3 12 7 8" />
+                  <line x1="21" y1="12" x2="3" y2="12" />
+                  <polyline points="17 8 21 12 17 16" />
+                </svg>
+              </button>
+            </div>
+
+            <div id="tripQuickPlaces" class="trip-quick-places hidden" aria-label="Tallennetut paikat"></div>
+
+            <div class="trip-controls-bar">
+              <div class="segmented-control" role="radiogroup" aria-label="Aikavalinta">
+                <button class="seg-btn trip-mode-btn active" role="radio" aria-checked="true" data-trip-mode="now" type="button">Nyt</button>
+                <button class="seg-btn trip-mode-btn" role="radio" aria-checked="false" data-trip-mode="depart" type="button">Lähtö</button>
+                <button class="seg-btn trip-mode-btn" role="radio" aria-checked="false" data-trip-mode="arrive" type="button">Perillä</button>
+              </div>
+              <button id="tripSearchBtn" class="btn-primary trip-go-btn" type="button">Hae reitit</button>
+            </div>
+
+            <div id="tripDateTimeRow" class="trip-datetime-row hidden">
+              <div class="trip-dt-field">
+                <label for="tripDateInput" class="sr-only">Päivämäärä</label>
+                <input id="tripDateInput" type="date" class="text-input compact" />
+              </div>
+              <div class="trip-dt-field">
+                <label for="tripTimeInput" class="sr-only">Kellonaika</label>
+                <input id="tripTimeInput" type="time" class="text-input compact" />
+              </div>
+            </div>
+          </div>
+
+          <div id="tripSuggestList" class="trip-suggest-list hidden" role="listbox" aria-label="Ehdotukset"></div>
+          <div id="tripResultsList" class="scroll-list"></div>
+        </section>
+
+        <!-- Tab 3: Tiedotteet (Service Alerts) -->
+        <section id="tabAlerts" class="tab-pane hidden" role="tabpanel" aria-labelledby="tabBtnAlerts">
+          <div id="alertsModalMeta" class="alerts-meta-bar">Ladataan tiedotteita…</div>
+          <div id="alertsList" class="scroll-list alerts-scroll-list"></div>
+        </section>
+      </div>
+    </aside>
+
+    <!-- Map Workspace (Full screen on Mobile, Right column on Desktop >=1024px) -->
+    <main class="map-wrap" id="mapWrap">
+      <div id="map" aria-label="Joukkoliikennekartta"></div>
+
+      <!-- Mobile Floating Top Search & City Pill (Hidden on Desktop >=1024px) -->
+      <div class="mobile-top-chrome">
+        <div class="mobile-floating-bar">
+          <button id="mobileCityBtn" class="mobile-city-trigger" type="button" aria-haspopup="dialog" aria-expanded="false" aria-controls="cityModal" title="Vaihda kaupunki">
+            <span class="brand-mark-sm" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="20" height="20" fill="none">
+                <rect width="24" height="24" rx="6" fill="currentColor" />
+                <path d="M7.5 17V7h5.2c2.1 0 3.5 1.15 3.5 3.05 0 1.45-.82 2.45-2.18 2.82L16.8 17h-2.45l-2.48-3.82H9.75V17H7.5zm2.25-5.65h2.7c.95 0 1.52-.48 1.52-1.3 0-.82-.57-1.28-1.52-1.28h-2.7v2.58z" fill="#fff" />
+                <circle cx="17.8" cy="6.4" r="2.2" fill="#7DD3FC" />
+              </svg>
+            </span>
+            <span class="mobile-brand-label">Repa</span>
+            <span class="mobile-sep" aria-hidden="true">·</span>
+            <span id="mobileCityName" class="mobile-city-label">Lappeenranta</span>
+            <span id="mobileLiveBadge" class="live-indicator connecting" aria-hidden="true">
+              <span class="live-dot"></span>
+            </span>
+          </button>
+
+          <button id="mobileSearchBtn" class="mobile-search-trigger" type="button" aria-label="Hae pysäkkiä">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <span>Hae pysäkkiä…</span>
+          </button>
+
+          <button id="mobileMenuBtn" class="btn-icon mobile-menu-btn" type="button" aria-label="Avaa asetukset" aria-haspopup="dialog" aria-expanded="false" aria-controls="menuOverlay">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="4" y1="7" x2="20" y2="7" />
+              <line x1="4" y1="12" x2="20" y2="12" />
+              <line x1="4" y1="17" x2="20" y2="17" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <!-- Compact Floating Route Bar (Shown only when a route or favorites view is selected) -->
+      <div id="directionBar" class="direction-bar hidden" role="region" aria-label="Valittu linja">
+        <div class="direction-row">
+          <span id="directionLineBadge" class="line-badge">5</span>
+          <button id="directionToggleBtn" class="direction-card" type="button" title="Käännä matkan suunta">
+            <span id="directionLabel" class="direction-label">LUT-Yliopisto → Matkakeskus</span>
+            <span id="directionSwapIcon" class="direction-swap" aria-hidden="true">
+              <span id="directionSwapText">Käännä</span>
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="17 1 21 5 17 9" />
+                <path d="M3 11V9a4 4 0 0 1 4-4h14" />
+                <polyline points="7 23 3 19 7 15" />
+                <path d="M21 13v2a4 4 0 0 1-4 4H3" />
+              </svg>
+            </span>
+          </button>
+          <button id="clearRouteBtn" class="btn-icon clear-route-btn" type="button" aria-label="Sulje reitti" title="Sulje reitti">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div id="routeChipsStrip" class="route-chips-strip" aria-label="Linjan pikavalinnat"></div>
+        <button id="routeAlertStrip" class="route-alert-strip hidden" type="button" title="Avaa liikennetiedotteet"></button>
+      </div>
+
+      <!-- Single Prioritized Status Pill Host (Max 1 visible at a time: Offline > Alarm > Follow > Trip > Alerts > CitySuggest) -->
+      <div id="statusPillHost" class="status-pill-host" aria-live="polite">
+        <div id="offlineBanner" class="status-pill is-warn hidden" role="status">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <line x1="1" y1="1" x2="23" y2="23" />
+            <path d="M16.72 11.06A10.94 10.94 0 0 1 19 12.55" />
+            <path d="M5 12.55a10.94 10.94 0 0 1 5.17-2.39" />
+            <path d="M10.71 5.05A16 16 0 0 1 22.58 9" />
+            <path d="M1.42 9a15.91 15.91 0 0 1 4.7-2.88" />
+            <line x1="12" y1="20" x2="12.01" y2="20" />
           </svg>
+          <span>Ei yhteyttä · välimuisti</span>
+        </div>
+
+        <div id="alarmBanner" class="status-pill is-warn hidden" role="status">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+            <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+          </svg>
+          <span id="alarmBannerText" class="status-pill-text">Muistutus päällä</span>
+          <button id="cancelAlarmBtn" class="status-pill-action" type="button">Peru</button>
+        </div>
+
+        <div id="followBanner" class="status-pill is-live hidden" role="status">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="followBannerText" class="status-pill-text">Seurataan linjaa</span>
+          <button id="stopFollowBtn" class="status-pill-action" type="button">Lopeta seuranta</button>
+        </div>
+
+        <div id="tripActiveBanner" class="status-pill is-brand hidden" role="status">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="6" cy="19" r="2.5" />
+            <circle cx="18" cy="5" r="2.5" />
+            <path d="M8.5 19H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h5.5" />
+          </svg>
+          <span id="tripActiveText" class="status-pill-text">Reitti kartalla</span>
+          <button id="reopenTripCardBtn" class="status-pill-action" type="button">Näytä vaiheet</button>
+          <button id="clearTripBtn" class="status-pill-action" type="button">Sulje reitti</button>
+        </div>
+
+        <button id="alertsPillBtn" class="status-pill is-alert-link hidden" type="button" title="Näytä kaupungin liikennetiedotteet">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <span id="alertsPillText">0 tiedotetta</span>
         </button>
-      </div>
-      <div id="routeChipsStrip" class="route-chips-strip" aria-label="Linjan pikavalinnat"></div>
-      <button id="routeAlertStrip" class="route-alert-strip hidden" type="button" title="Avaa häiriötiedotteet"></button>
-    </div>
 
-    <!-- Fullscreen Map -->
-    <main class="map-wrap">
-      <div id="map"></div>
-
-      <!-- Top-left Compact Service Alerts Pill (#9) -->
-      <button id="alertsPillBtn" class="alerts-pill-btn hidden" type="button" title="Näytä kaupungin häiriötiedotteet">
-        <span aria-hidden="true">⚠</span>
-        <span id="alertsPillText">0 häiriötä</span>
-      </button>
-
-      <!-- Active Alarm / Trip / Follow Status Stack (bottom-left) -->
-      <div class="map-status-stack">
-        <div id="tripActiveBanner" class="trip-active-banner hidden" role="status">
-          <span id="tripActiveText">🧭 Reitti kartalla</span>
-          <button id="reopenTripCardBtn" class="follow-stop-btn" type="button">Ohje</button>
-          <button id="clearTripBtn" class="follow-stop-btn" type="button">Poista</button>
-        </div>
-        <div id="alarmBanner" class="alarm-banner hidden" role="status">
-          <span id="alarmBannerText">🔔 Hälytys päällä</span>
-          <button id="cancelAlarmBtn" class="follow-stop-btn" type="button">Poista</button>
-        </div>
-        <div id="followBanner" class="follow-banner hidden">
-          <span class="follow-pulse"></span>
-          <span id="followBannerText">Seurataan bussia GPS:llä</span>
-          <button id="stopFollowBtn" class="follow-stop-btn" type="button">Lopeta</button>
-        </div>
-        <div id="citySuggestBanner" class="city-suggest-banner hidden" role="status">
-          <span id="citySuggestText" class="city-suggest-text">📍 Olet Tampereella</span>
-          <button id="citySuggestAcceptBtn" class="city-suggest-btn" type="button">Vaihda</button>
-          <button id="citySuggestDismissBtn" class="city-suggest-close" type="button" aria-label="Sulje">✕</button>
+        <div id="citySuggestBanner" class="status-pill is-surface hidden" role="status">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+            <circle cx="12" cy="10" r="3" />
+          </svg>
+          <span id="citySuggestText" class="status-pill-text">Olet Tampereella</span>
+          <button id="citySuggestAcceptBtn" class="status-pill-cta" type="button">Siirry</button>
+          <button id="citySuggestDismissBtn" class="status-pill-dismiss" type="button" aria-label="Sulje ehdotus">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
         </div>
       </div>
 
-      <!-- Info Card (Bottom Sheet on Mobile, Floating Card on Desktop) -->
-      <section id="infoCard" class="info-card hidden" aria-live="polite">
+      <!-- Detail Info Card (Bottom Sheet on Mobile, Docked inside Side Panel via CSS on Desktop) -->
+      <section id="infoCard" class="info-card hidden" aria-live="polite" aria-label="Kohteen tiedot">
         <div id="infoCardHandle" class="sheet-handle-wrap" aria-hidden="true">
           <div class="sheet-handle"></div>
         </div>
@@ -131,11 +366,26 @@
             <p id="infoCardSubtitle" class="info-card-subtitle"></p>
           </div>
           <div class="info-card-actions">
-            <button id="infoCardAlarmBtn" class="card-tool-btn hidden" type="button" aria-label="Muistuta ennen lähtöä" title="Lähtömuistutus">🔔</button>
-            <button id="infoCardBoardBtn" class="card-tool-btn hidden" type="button" aria-label="Avaa pysäkkinäyttö-tila" title="Pysäkkinäyttö-tila">🖥</button>
-            <button id="infoCardFavBtn" class="card-fav-btn hidden" type="button" aria-label="Lisää suosikiksi" title="Suosikki">☆</button>
-            <button id="closeInfoCardBtn" class="card-close-btn" type="button" aria-label="Sulje">
-              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round">
+            <button id="infoCardAlarmBtn" class="btn-icon card-tool-btn hidden" type="button" aria-label="Lähtömuistutus" title="Lähtömuistutus">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+                <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+              </svg>
+            </button>
+            <button id="infoCardBoardBtn" class="btn-icon card-tool-btn hidden" type="button" aria-label="Avaa pysäkkinäyttö" title="Pysäkkinäyttö">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="2" y="4" width="20" height="13" rx="2" />
+                <line x1="8" y1="21" x2="16" y2="21" />
+                <line x1="12" y1="17" x2="12" y2="21" />
+              </svg>
+            </button>
+            <button id="infoCardFavBtn" class="btn-icon card-fav-btn hidden" type="button" aria-label="Lisää suosikiksi" title="Suosikki">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2" />
+              </svg>
+            </button>
+            <button id="closeInfoCardBtn" class="btn-icon card-close-btn" type="button" aria-label="Sulje kortti" title="Sulje">
+              <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
                 <line x1="18" y1="6" x2="6" y2="18" />
                 <line x1="6" y1="6" x2="18" y2="18" />
               </svg>
@@ -145,17 +395,17 @@
         <div id="infoCardBody" class="info-card-body"></div>
       </section>
 
-      <!-- Floating Map Action Buttons -->
-      <div class="map-fabs">
-        <button id="toggleStopsBtn" class="fab-btn" aria-label="Näytä/piilota pysäkit" title="Näytä/piilota pysäkit">
-          <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="10" r="3.5" />
+      <!-- Floating Map Action Buttons (Dynamically lifted above bottom sheet on mobile) -->
+      <div id="mapFabs" class="map-fabs">
+        <button id="toggleStopsBtn" class="fab-btn active" type="button" aria-pressed="true" aria-label="Näytä tai piilota pysäkit kartalla" title="Näytä/piilota pysäkit">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="10" r="3" />
             <path d="M12 2a8 8 0 0 0-8 8c0 5.4 7 11.5 7.3 11.8a1 1 0 0 0 1.4 0C13 21.5 20 15.4 20 10a8 8 0 0 0-8-8z" />
           </svg>
         </button>
-        <button id="locateBtn" class="fab-btn" aria-label="Keskitä omaan sijaintiin" title="Oma sijainti">
-          <svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
-            <circle cx="12" cy="12" r="4" />
+        <button id="locateBtn" class="fab-btn" type="button" aria-label="Keskitä omaan sijaintiin" title="Oma sijainti">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="3.5" />
             <line x1="12" y1="2" x2="12" y2="6" />
             <line x1="12" y1="18" x2="12" y2="22" />
             <line x1="2" y1="12" x2="6" y2="12" />
@@ -165,275 +415,318 @@
       </div>
     </main>
 
-    <!-- Bottom CTA Bar ("Valitse linja" + "Reittihaku") -->
-    <footer class="bottom-bar">
-      <div class="bottom-bar-inner">
-        <button id="selectRouteBtn" class="primary-cta">Valitse linja</button>
-        <button id="openTripPlannerBtn" class="secondary-cta" type="button" title="Ovelta ovelle -reittihaku ja vaihdot">
-          <span aria-hidden="true">🧭</span> Reittihaku
-        </button>
-      </div>
-    </footer>
+    <!-- Mobile 3-Tab Bottom Dock (Hidden on Desktop >=1024px) -->
+    <nav class="mobile-dock" aria-label="Päävalikko">
+      <button id="dockLinesBtn" class="dock-tab" type="button" data-dock-tab="lines" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <rect x="4" y="3" width="16" height="14" rx="3" />
+          <path d="M4 11h16" />
+          <path d="M8 17v3" />
+          <path d="M16 17v3" />
+          <circle cx="8.5" cy="14" r="1" fill="currentColor" stroke="none" />
+          <circle cx="15.5" cy="14" r="1" fill="currentColor" stroke="none" />
+        </svg>
+        <span>Linjat</span>
+      </button>
+      <button id="dockTripBtn" class="dock-tab" type="button" data-dock-tab="trip" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <circle cx="6" cy="19" r="2.5" />
+          <circle cx="18" cy="5" r="2.5" />
+          <path d="M8.5 19H14a3 3 0 0 0 0-6h-4a3 3 0 0 1 0-6h5.5" />
+        </svg>
+        <span>Reittihaku</span>
+      </button>
+      <button id="dockAlertsBtn" class="dock-tab" type="button" data-dock-tab="alerts" aria-expanded="false">
+        <span class="dock-icon-wrap">
+          <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+            <line x1="12" y1="9" x2="12" y2="13" />
+            <line x1="12" y1="17" x2="12.01" y2="17" />
+          </svg>
+          <span id="dockAlertsBadge" class="dock-badge hidden">0</span>
+        </span>
+        <span>Tiedotteet</span>
+      </button>
+    </nav>
 
-    <!-- App Menu Drawer (10 Cities + VR Trains + Theme + PWA Guide) -->
-    <div id="menuOverlay" class="drawer-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
+    <!-- Mobile Backdrop for Sheet -->
+    <div id="sheetBackdrop" class="sheet-backdrop hidden" aria-hidden="true"></div>
+
+    <!-- Settings Drawer (Clean IA: Theme, VR Trains, Alerts, City, PWA Install — ZERO API Key Field) -->
+    <div id="menuOverlay" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="menuTitle">
       <div class="drawer-panel">
-        <div class="drawer-header">
-          <div>
-            <div class="drawer-brand">Jouko</div>
-            <div class="drawer-sub">Reaaliaikainen bussiseuranta</div>
+        <div class="dialog-header">
+          <div class="drawer-brand-group">
+            <span class="brand-mark" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22" fill="none">
+                <rect width="24" height="24" rx="6" fill="currentColor" />
+                <path d="M7.5 17V7h5.2c2.1 0 3.5 1.15 3.5 3.05 0 1.45-.82 2.45-2.18 2.82L16.8 17h-2.45l-2.48-3.82H9.75V17H7.5zm2.25-5.65h2.7c.95 0 1.52-.48 1.52-1.3 0-.82-.57-1.28-1.52-1.28h-2.7v2.58z" fill="#fff" />
+                <circle cx="17.8" cy="6.4" r="2.2" fill="#7DD3FC" />
+              </svg>
+            </span>
+            <div>
+              <h2 id="menuTitle" class="dialog-title">Repa</h2>
+              <div class="dialog-sub">Joukkoliikenne</div>
+            </div>
           </div>
-          <button id="closeMenuBtn" class="icon-btn" aria-label="Sulje valikko">
-            <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
+          <button id="closeMenuBtn" class="btn-icon" type="button" aria-label="Sulje asetukset">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
         </div>
-        <div class="drawer-body">
-          <h2 id="menuTitle" class="drawer-section-title">Valitse kaupunki (10)</h2>
-          <div id="cityList" class="city-list"></div>
 
-          <h3 class="drawer-section-title drawer-section-gap">Lisäkerrokset & tiedotteet</h3>
-          <button id="toggleTrainsBtn" class="drawer-toggle-row" type="button" aria-pressed="false">
-            <span class="drawer-toggle-label">🚆 Näytä VR-junat kartalla</span>
-            <span id="toggleTrainsPill" class="toggle-switch-pill">Pois</span>
-          </button>
-          <button id="drawerAlertsBtn" class="drawer-toggle-row drawer-gap-sm" type="button">
-            <span class="drawer-toggle-label">⚠ Häiriö- ja poikkeustiedotteet</span>
-            <span id="drawerAlertsBadge" class="toggle-switch-pill">0</span>
-          </button>
-
-          <h3 class="drawer-section-title drawer-section-gap">Teema</h3>
-          <div class="theme-segmented" role="radiogroup" aria-label="Väriteema">
-            <button class="theme-seg-btn" data-theme-choice="auto" type="button">Auto</button>
-            <button class="theme-seg-btn" data-theme-choice="light" type="button">Vaalea</button>
-            <button class="theme-seg-btn" data-theme-choice="dark" type="button">🌙 Tumma</button>
+        <div class="dialog-body">
+          <div class="settings-section">
+            <h3 class="settings-heading">Ulkoasu</h3>
+            <div class="segmented-control" role="radiogroup" aria-label="Väriteema">
+              <button class="seg-btn theme-seg-btn" role="radio" aria-checked="false" data-theme-choice="auto" type="button">Järjestelmä</button>
+              <button class="seg-btn theme-seg-btn" role="radio" aria-checked="false" data-theme-choice="light" type="button">Vaalea</button>
+              <button class="seg-btn theme-seg-btn" role="radio" aria-checked="false" data-theme-choice="dark" type="button">Tumma</button>
+            </div>
           </div>
 
-          <details class="pwa-install-box">
-            <summary class="pwa-install-summary">📱 Asenna sovellus kotinäytölle</summary>
-            <div class="pwa-install-content">
-              <p><strong>iPhone (Safari):</strong> Napauta alhaalta <em>Jaa</em>-painiketta → <em>Lisää Koti-valikkoon</em>.</p>
-              <p><strong>Android (Chrome):</strong> Napauta valikkoa <code>⋮</code> → <em>Lisää aloitusnäyttöön</em> / <em>Asenna sovellus</em>.</p>
-            </div>
-          </details>
+          <div class="settings-section">
+            <h3 class="settings-heading">Liikenne ja tiedotteet</h3>
+            <button id="toggleTrainsBtn" class="settings-row" type="button" aria-pressed="false">
+              <span class="settings-row-left">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="4" y="3" width="16" height="14" rx="3" />
+                  <path d="M4 11h16" />
+                  <path d="M12 3v8" />
+                  <path d="M8 21l2-4" />
+                  <path d="M16 21l-2-4" />
+                  <circle cx="8.5" cy="14" r="1" fill="currentColor" stroke="none" />
+                  <circle cx="15.5" cy="14" r="1" fill="currentColor" stroke="none" />
+                </svg>
+                <span>VR-junat kartalla</span>
+              </span>
+              <span id="toggleTrainsPill" class="switch-pill">Pois</span>
+            </button>
 
-          <details class="pwa-install-box">
-            <summary class="pwa-install-summary">🔑 Digitransit API-asetukset</summary>
-            <div class="pwa-install-content">
-              <p>Häiriötiedotteet ja reittihaku käyttävät Digitransit v2 -rajapintaa. Voit halutessasi vaihtaa oman API-avaimen:</p>
-              <div class="api-key-row">
-                <input id="apiKeyInput" type="text" class="api-key-input" placeholder="Digitransit subscription key" autocomplete="off" />
-                <button id="saveApiKeyBtn" class="api-key-save-btn" type="button">Tallenna</button>
+            <button id="drawerAlertsBtn" class="settings-row" type="button">
+              <span class="settings-row-left">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M10.29 3.86L1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z" />
+                  <line x1="12" y1="9" x2="12" y2="13" />
+                  <line x1="12" y1="17" x2="12.01" y2="17" />
+                </svg>
+                <span>Liikennetiedotteet</span>
+              </span>
+              <span id="drawerAlertsBadge" class="switch-pill">0</span>
+            </button>
+
+            <button id="drawerCityBtn" class="settings-row" type="button">
+              <span class="settings-row-left">
+                <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z" />
+                  <circle cx="12" cy="10" r="3" />
+                </svg>
+                <span>Kaupunki</span>
+              </span>
+              <span id="drawerCityName" class="settings-row-value">Lappeenranta</span>
+            </button>
+          </div>
+
+          <div class="settings-section">
+            <details class="pwa-install-box">
+              <summary class="pwa-install-summary">
+                <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <rect x="6" y="2" width="12" height="20" rx="2" />
+                  <line x1="12" y1="18" x2="12.01" y2="18" />
+                </svg>
+                <span>Asenna sovellus kotinäytölle</span>
+              </summary>
+              <div class="pwa-install-content">
+                <p><strong>iPhone (Safari):</strong> Napauta alhaalta <em>Jaa</em>-painiketta → <em>Lisää Koti-valikkoon</em>.</p>
+                <p><strong>Android (Chrome):</strong> Napauta valikkoa <code>⋮</code> → <em>Lisää aloitusnäyttöön</em> tai <em>Asenna sovellus</em>.</p>
               </div>
-            </div>
-          </details>
+            </details>
+          </div>
 
           <div class="drawer-footer-meta">
-            <div id="dataUpdatedText">Aikatauludata: ladataan…</div>
-            <div>Valittu kaupunki, suosikit ja osoitteet tallentuvat tälle laitteelle.</div>
+            <div id="dataUpdatedText">Aikataulut: ladataan…</div>
+            <div>Repa · 10 kaupunkia ja VR-junat</div>
           </div>
         </div>
       </div>
     </div>
 
-    <!-- Fullscreen Route Picker Modal -->
-    <div id="routeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="routeModalTitle">
-      <div class="modal-header">
-        <span class="modal-brand">Jouko</span>
-        <h2 id="routeModalTitle" class="modal-title">Valitse linja</h2>
-        <button id="closeRouteModalBtn" class="icon-btn" aria-label="Sulje">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </div>
-      <div class="modal-search-wrap">
-        <input
-          id="routeSearchInput"
-          type="search"
-          class="modal-search"
-          placeholder="Hae linjaa tai määränpäätä..."
-          autocomplete="off"
-        />
-        <div class="modal-filter-row">
-          <button id="onlyActiveRoutesBtn" class="filter-pill-btn" type="button" aria-pressed="false">
-            <span class="filter-live-dot"></span>
-            <span id="onlyActiveRoutesLabel">Näytä kaikki ajossa olevat linjat</span>
+    <!-- Compact 2-Column City Picker Modal -->
+    <div id="cityModal" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="cityModalTitle">
+      <div class="modal-dialog modal-sm">
+        <div class="dialog-header">
+          <h2 id="cityModalTitle" class="dialog-title">Kaupunki</h2>
+          <button id="closeCityModalBtn" class="btn-icon" type="button" aria-label="Sulje kaupunkivalinta">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
           </button>
         </div>
+        <div class="dialog-body">
+          <div id="cityList" class="city-grid"></div>
+        </div>
       </div>
-      <div id="routeList" class="modal-list"></div>
     </div>
 
-    <!-- Fullscreen Stop Search Modal -->
-    <div id="stopModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="stopModalTitle">
-      <div class="modal-header">
-        <span class="modal-brand">Jouko</span>
-        <h2 id="stopModalTitle" class="modal-title">Hae pysäkki</h2>
-        <button id="closeStopModalBtn" class="icon-btn" aria-label="Sulje">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </div>
-      <div class="modal-search-wrap">
-        <input
-          id="stopSearchInput"
-          type="search"
-          class="modal-search"
-          placeholder="Kirjoita pysäkin nimi..."
-          autocomplete="off"
-        />
-        <div class="modal-filter-row">
-          <button id="nearStopsGpsBtn" class="filter-pill-btn" type="button">
-            <span>📍</span>
-            <span id="nearStopsGpsLabel">Hae lähimmät pysäkit GPS:llä</span>
+    <!-- Stop Search Modal -->
+    <div id="stopModal" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="stopModalTitle">
+      <div class="modal-dialog">
+        <div class="dialog-header">
+          <h2 id="stopModalTitle" class="dialog-title">Hae pysäkkiä</h2>
+          <button id="closeStopModalBtn" class="btn-icon" type="button" aria-label="Sulje pysäkkihaku">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
           </button>
         </div>
+        <div class="panel-toolbar">
+          <div class="search-field">
+            <label for="stopSearchInput" class="sr-only">Pysäkin nimi tai koodi</label>
+            <svg class="search-field-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="21" y1="21" x2="16.65" y2="16.65" />
+            </svg>
+            <input
+              id="stopSearchInput"
+              type="search"
+              class="text-input has-icon"
+              placeholder="Kirjoita pysäkin nimi…"
+              autocomplete="off"
+            />
+          </div>
+          <div class="filter-chip-row">
+            <button id="nearStopsGpsBtn" class="chip" type="button">
+              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="12" cy="12" r="3.5" />
+                <line x1="12" y1="2" x2="12" y2="6" />
+                <line x1="12" y1="18" x2="12" y2="22" />
+                <line x1="2" y1="12" x2="6" y2="12" />
+                <line x1="18" y1="12" x2="22" y2="12" />
+              </svg>
+              <span id="nearStopsGpsLabel">Lähimmät pysäkit</span>
+            </button>
+          </div>
+        </div>
+        <div id="stopList" class="scroll-list modal-scroll-body"></div>
       </div>
-      <div id="stopList" class="modal-list"></div>
     </div>
 
     <!-- Saved Route Addresses Modal -->
-    <div id="placeModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="placeModalTitle">
-      <div class="modal-header">
-        <span class="modal-brand">Jouko</span>
-        <h2 id="placeModalTitle" class="modal-title">Linjan osoitteet</h2>
-        <button id="closePlaceModalBtn" class="icon-btn" aria-label="Sulje">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
+    <div id="placeModal" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="placeModalTitle">
+      <div class="modal-dialog">
+        <div class="dialog-header">
+          <h2 id="placeModalTitle" class="dialog-title">Linjan osoitteet</h2>
+          <button id="closePlaceModalBtn" class="btn-icon" type="button" aria-label="Sulje osoitteet">
+            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <line x1="18" y1="6" x2="6" y2="18" />
+              <line x1="6" y1="6" x2="18" y2="18" />
+            </svg>
+          </button>
+        </div>
+        <div class="panel-toolbar place-form">
+          <div>
+            <label for="placeLabelInput" class="field-label">Nimi (valinnainen)</label>
+            <input
+              id="placeLabelInput"
+              type="text"
+              class="text-input"
+              placeholder="Esim. Koti, Koulu, Työ"
+              maxlength="32"
+              autocomplete="off"
+            />
+          </div>
+          <div>
+            <label for="placeAddressInput" class="field-label">Osoite</label>
+            <input
+              id="placeAddressInput"
+              type="search"
+              class="text-input"
+              placeholder="Kirjoita osoite…"
+              autocomplete="off"
+            />
+          </div>
+          <button id="placeUseGpsBtn" class="btn-secondary place-gps-btn" type="button">
+            <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3.5" />
+              <line x1="12" y1="2" x2="12" y2="6" />
+              <line x1="12" y1="18" x2="12" y2="22" />
+              <line x1="2" y1="12" x2="6" y2="12" />
+              <line x1="18" y1="12" x2="22" y2="12" />
+            </svg>
+            <span id="placeUseGpsLabel">Käytä nykyistä sijaintia</span>
+          </button>
+        </div>
+        <div id="placeResultsList" class="scroll-list modal-scroll-body"></div>
       </div>
-      <div class="place-modal-form">
-        <input
-          id="placeLabelInput"
-          type="text"
-          class="modal-search"
-          placeholder="Nimi (valinnainen, esim. Koti, Koulu, Työ)"
-          maxlength="32"
-          autocomplete="off"
-        />
-        <input
-          id="placeAddressInput"
-          type="search"
-          class="modal-search"
-          placeholder="Kirjoita osoite..."
-          autocomplete="off"
-        />
-        <button id="placeUseGpsBtn" class="place-gps-btn" type="button">
-          📍 Tallenna nykyinen GPS-sijaintini tälle linjalle
-        </button>
-      </div>
-      <div id="placeResultsList" class="modal-list"></div>
     </div>
 
-    <!-- GO Mode Active Ride Overlay (#4) -->
-    <div id="goOverlay" class="go-overlay hidden" role="dialog" aria-modal="true" aria-label="GO-matkatila">
+    <!-- Matkatila Active Ride Overlay (formerly GO Mode) -->
+    <div id="goOverlay" class="go-overlay hidden" role="dialog" aria-modal="true" aria-label="Matkatila">
       <div class="go-header">
         <div class="go-header-left">
-          <span id="goLineBadge" class="go-line-badge">5</span>
-          <div>
-            <div id="goTitle" class="go-title">Linja 5 → Matkakeskus</div>
-            <div id="goStatus" class="go-status">● Ajallaan · 32 km/h</div>
+          <span id="goLineBadge" class="line-badge is-lg">5</span>
+          <div class="go-header-text">
+            <div id="goTitle" class="go-title">Linja 5</div>
+            <div id="goStatus" class="go-status">Ajallaan</div>
           </div>
         </div>
-        <button id="closeGoBtn" class="go-close-btn" type="button">Lopeta GO</button>
+        <button id="closeGoBtn" class="btn-secondary go-close-btn" type="button">Lopeta matka</button>
       </div>
       <div id="goHero" class="go-hero"></div>
       <div class="go-body">
-        <div class="go-section-label">Napauta pysäkkiä asettaaksesi jää pois -hälytyksen (🔔):</div>
+        <div class="go-section-label">Valitse pysäkki jäämismuistutukselle</div>
         <div id="goStopsList" class="go-stops-list"></div>
       </div>
       <div class="go-footer">
-        <button id="goWakeLockBtn" class="go-footer-btn" type="button">☀ Pidä näyttö päällä</button>
-        <button id="goShareBtn" class="go-footer-btn primary" type="button">Jaa matka</button>
+        <button id="goWakeLockBtn" class="btn-secondary go-footer-btn" type="button">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <line x1="12" y1="2" x2="12" y2="4" />
+            <line x1="12" y1="20" x2="12" y2="22" />
+            <line x1="4.93" y1="4.93" x2="6.34" y2="6.34" />
+            <line x1="17.66" y1="17.66" x2="19.07" y2="19.07" />
+            <line x1="2" y1="12" x2="4" y2="12" />
+            <line x1="20" y1="12" x2="22" y2="12" />
+            <line x1="4.93" y1="19.07" x2="6.34" y2="17.66" />
+            <line x1="17.66" y1="6.34" x2="19.07" y2="4.93" />
+          </svg>
+          <span id="goWakeLockLabel">Pidä näyttö päällä</span>
+        </button>
+        <button id="goShareBtn" class="btn-primary go-footer-btn" type="button">
+          <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="18" cy="5" r="3" />
+            <circle cx="6" cy="12" r="3" />
+            <circle cx="18" cy="19" r="3" />
+            <line x1="8.59" y1="13.51" x2="15.42" y2="17.49" />
+            <line x1="15.41" y1="6.51" x2="8.59" y2="10.49" />
+          </svg>
+          <span>Jaa matka</span>
+        </button>
       </div>
     </div>
 
-    <!-- Kiosk / Wallboard Stop Display Mode (#6) -->
+    <!-- Kiosk / Wallboard Stop Display Mode (Opaste-inspired high-contrast board) -->
     <div id="boardOverlay" class="board-overlay hidden" role="dialog" aria-modal="true" aria-label="Pysäkkinäyttö">
       <div class="board-header">
-        <div>
-          <div id="boardStopName" class="board-stop-name">Keskusta I</div>
-          <div id="boardMeta" class="board-meta">Lappeenranta · Live GPS</div>
+        <div class="board-header-left">
+          <div class="board-brand-kicker">Repa · Pysäkkinäyttö</div>
+          <div id="boardStopName" class="board-stop-name">Keskusta</div>
+          <div id="boardMeta" class="board-meta">Lappeenranta · Reaaliaikainen</div>
         </div>
         <div class="board-header-right">
           <div id="boardClock" class="board-clock">12:00:00</div>
-          <button id="closeBoardBtn" class="board-close-btn" type="button">✕ Sulje</button>
+          <button id="closeBoardBtn" class="btn-secondary board-close-btn" type="button">Sulje</button>
         </div>
       </div>
       <div id="boardRows" class="board-rows"></div>
     </div>
 
-    <!-- Service Alerts Modal (#9) -->
-    <div id="alertsModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="alertsModalTitle">
-      <div class="modal-header">
-        <span class="modal-brand">Jouko</span>
-        <h2 id="alertsModalTitle" class="modal-title">Häiriötiedotteet</h2>
-        <button id="closeAlertsModalBtn" class="icon-btn" aria-label="Sulje">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </div>
-      <div id="alertsModalMeta" class="alerts-modal-meta">Ladataan häiriötiedotteita…</div>
-      <div id="alertsList" class="modal-list"></div>
-    </div>
-
-    <!-- Door-to-Door Trip Planner Modal (#10) -->
-    <div id="tripModal" class="modal hidden" role="dialog" aria-modal="true" aria-labelledby="tripModalTitle">
-      <div class="modal-header">
-        <span class="modal-brand">Jouko</span>
-        <h2 id="tripModalTitle" class="modal-title">Reittihaku</h2>
-        <button id="closeTripModalBtn" class="icon-btn" aria-label="Sulje">
-          <svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round">
-            <line x1="18" y1="6" x2="6" y2="18" />
-            <line x1="6" y1="6" x2="18" y2="18" />
-          </svg>
-        </button>
-      </div>
-      <div class="trip-form">
-        <div class="trip-inputs-grid">
-          <div class="trip-input-fields">
-            <div class="trip-input-row">
-              <span class="trip-dot from" aria-hidden="true"></span>
-              <input id="tripFromInput" type="search" class="trip-input" placeholder="Mistä? (osoite, pysäkki tai GPS)" autocomplete="off" />
-              <button id="tripFromGpsBtn" class="trip-mini-btn" type="button" title="Käytä nykyistä GPS-sijaintia">📍</button>
-            </div>
-            <div class="trip-input-row">
-              <span class="trip-dot to" aria-hidden="true"></span>
-              <input id="tripToInput" type="search" class="trip-input" placeholder="Minne? (esim. Keskusta, Yliopisto, Sairaala)" autocomplete="off" />
-            </div>
-          </div>
-          <button id="tripSwapBtn" class="trip-swap-btn" type="button" aria-label="Vaihda lähtöpaikka ja määränpää" title="Käännä suunta">⇅</button>
-        </div>
-
-        <div id="tripQuickPlaces" class="trip-quick-places hidden"></div>
-
-        <div class="trip-time-bar">
-          <div class="trip-mode-seg" role="radiogroup" aria-label="Aikavalinta">
-            <button class="trip-mode-btn active" data-trip-mode="now" type="button">Nyt</button>
-            <button class="trip-mode-btn" data-trip-mode="depart" type="button">Lähtö</button>
-            <button class="trip-mode-btn" data-trip-mode="arrive" type="button">Perillä</button>
-          </div>
-          <input id="tripTimeInput" type="time" class="trip-time-input hidden" aria-label="Kellonaika" />
-          <button id="tripSearchBtn" class="trip-go-btn" type="button">Hae</button>
-        </div>
-      </div>
-
-      <div id="tripSuggestList" class="trip-suggest-list hidden"></div>
-      <div id="tripResultsList" class="modal-list"></div>
-    </div>
-
     <!-- Toast Notification -->
-    <div id="toast" class="toast hidden"></div>
+    <div id="toast" class="toast hidden" role="status" aria-live="polite"></div>
   </div>
 
   <script src="https://unpkg.com/maplibre-gl@5.1.0/dist/maplibre-gl.js"></script>

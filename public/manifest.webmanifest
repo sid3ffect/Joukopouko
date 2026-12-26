@@ -1,13 +1,12 @@
 {
-  "name": "Jouko – Lappeenrannan bussiseuranta",
-  "short_name": "Jouko",
-  "description": "Reaaliaikainen Lappeenrannan seudun bussien GPS-seuranta ja pysäkkiaikataulut.",
+  "name": "Repa",
+  "short_name": "Repa",
+  "description": "Reaaliaikainen joukkoliikenne, reittihaku ja pysäkkiaikataulut 10 Suomen kaupungissa sekä VR-junille.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "orientation": "portrait-primary",
-  "background_color": "#E6007E",
-  "theme_color": "#E6007E",
+  "background_color": "#F8FAFC",
+  "theme_color": "#0F4C81",
   "lang": "fi",
   "icons": [
     {

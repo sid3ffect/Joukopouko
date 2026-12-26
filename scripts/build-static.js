@@ -397,7 +397,7 @@ async function build() {
 
   const swPath = path.join(DIST_DIR, "sw.js");
   let swCode = fs.readFileSync(swPath, "utf8");
-  swCode = swCode.replace(/const CACHE_NAME = "[^"]+";/, `const CACHE_NAME = "jouko-pwa-${buildId}";`);
+  swCode = swCode.replace(/const CACHE_NAME = "[^"]+";/, `const CACHE_NAME = "repa-pwa-${buildId}";`);
   fs.writeFileSync(swPath, swCode);
 
   // Copy mqtt.min.js locally
@@ -423,7 +423,7 @@ async function build() {
     })
   );
 
-  console.log(`[BUILD] Multi-city static PWA built in ${Date.now() - t0}ms`);
+  console.log(`[BUILD] Repa multi-city static PWA built in ${Date.now() - t0}ms`);
 }
 
 build().catch((err) => {
