@@ -2,7 +2,7 @@
 <html lang="fi">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
   <meta name="theme-color" content="#0F4C81" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -198,13 +198,13 @@
               <button id="tripSearchBtn" class="btn-primary trip-go-btn" type="button">Hae reitit</button>
             </div>
 
-            <div id="tripDateTimeRow" class="trip-datetime-row hidden">
+            <div id="tripDateTimeRow" class="trip-datetime-row">
               <div class="trip-dt-field">
-                <label for="tripDateInput" class="sr-only">Päivämäärä</label>
+                <label for="tripDateInput" class="trip-dt-label">Päivä</label>
                 <input id="tripDateInput" type="date" class="text-input compact" />
               </div>
               <div class="trip-dt-field">
-                <label for="tripTimeInput" class="sr-only">Kellonaika</label>
+                <label for="tripTimeInput" class="trip-dt-label">Kello</label>
                 <input id="tripTimeInput" type="time" class="text-input compact" />
               </div>
             </div>

@@ -5226,17 +5226,57 @@ els.tripSwapBtn.addEventListener("click", () => {
   if (state.tripOrigin && state.tripDest) runTripSearch();
 });
 
+function syncTripDateTimeToNow() {
+  const now = new Date();
+  const yyyy = now.getFullYear();
+  const mm = String(now.getMonth() + 1).padStart(2, "0");
+  const dd = String(now.getDate()).padStart(2, "0");
+  els.tripDateInput.value = `${yyyy}-${mm}-${dd}`;
+  els.tripTimeInput.value = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+}
+
+function setTripMode(mode) {
+  state.tripMode = mode || "now";
+  document.querySelectorAll(".trip-mode-btn").forEach((b) => {
+    const active = b.dataset.tripMode === state.tripMode;
+    b.classList.toggle("active", active);
+    b.setAttribute("aria-checked", String(active));
+  });
+  if (state.tripMode === "now") {
+    syncTripDateTimeToNow();
+  }
+}
+
 document.querySelectorAll(".trip-mode-btn").forEach((btn) => {
   btn.addEventListener("click", () => {
-    state.tripMode = btn.dataset.tripMode || "now";
-    document.querySelectorAll(".trip-mode-btn").forEach((b) => {
-      const active = b.dataset.tripMode === state.tripMode;
-      b.classList.toggle("active", active);
-      b.setAttribute("aria-checked", String(active));
-    });
-    els.tripDateTimeRow.classList.toggle("hidden", state.tripMode === "now");
+    setTripMode(btn.dataset.tripMode || "now");
   });
 });
+
+[els.tripDateInput, els.tripTimeInput].forEach((inputEl) => {
+  if (!inputEl) return;
+  inputEl.addEventListener("change", () => {
+    if (state.tripMode === "now") setTripMode("depart");
+  });
+});
+
+// Prevent accidental iOS Safari pinch-zoom on white UI chrome (allow zooming ONLY inside #map!)
+document.addEventListener(
+  "gesturestart",
+  (e) => {
+    if (!e.target?.closest?.("#map")) e.preventDefault();
+  },
+  { passive: false }
+);
+document.addEventListener(
+  "touchmove",
+  (e) => {
+    if (e.touches && e.touches.length > 1 && !e.target?.closest?.("#map")) {
+      e.preventDefault();
+    }
+  },
+  { passive: false }
+);
 
 // ============================================================================
 // Bootstrap

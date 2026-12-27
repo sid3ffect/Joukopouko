@@ -141,6 +141,8 @@ body {
   line-height: 1.45;
   color: var(--ink-primary);
   background: var(--bg-surface);
+  touch-action: manipulation;
+  -webkit-text-size-adjust: 100%;
   -webkit-font-smoothing: antialiased;
 }
 
@@ -583,6 +585,7 @@ button.line-badge:hover {
   width: 100%;
   height: 100%;
   z-index: 1;
+  touch-action: none;
 }
 
 /* Brand Mark */
@@ -1902,8 +1905,53 @@ button.status-pill {
 
 .trip-datetime-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1.25fr 1fr;
   gap: var(--sp-2);
+}
+
+.trip-dt-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.trip-dt-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  padding-left: 2px;
+}
+
+.trip-dt-field input {
+  width: 100%;
+  min-width: 0;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Prevent iOS Safari accidental zoom on UI bars & inputs (allow pinch-zoom ONLY on #map) */
+.mobile-top-chrome,
+.mobile-dock,
+.route-bar,
+.status-pill-host,
+.map-fabs,
+.voxel3d-bar {
+  touch-action: manipulation;
+}
+
+.side-panel,
+.info-card,
+.dialog-overlay,
+.scroll-list {
+  touch-action: pan-y;
+}
+
+@media (max-width: 1023px) {
+  .text-input,
+  .text-input.compact,
+  .trip-input {
+    font-size: 16px;
+  }
 }
 
 .trip-suggest-list {
