@@ -1889,44 +1889,48 @@ button.status-pill {
   display: none;
 }
 
-.trip-controls-bar {
-  display: flex;
+.trip-oneline-bar {
+  display: grid;
+  grid-template-columns: minmax(66px, auto) minmax(112px, 1.3fr) minmax(70px, 0.85fr) auto;
+  gap: 6px;
   align-items: center;
-  gap: var(--sp-2);
 }
 
-.trip-controls-bar .segmented-control {
-  flex: 1;
+.trip-ol-mode,
+.trip-ol-date,
+.trip-ol-time {
+  min-width: 0;
+}
+
+.trip-ol-select,
+.trip-ol-input {
+  width: 100%;
+  min-width: 0;
+  height: 40px;
+  line-height: 1.2;
+  padding: 0 6px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.trip-ol-select:focus,
+.trip-ol-input:focus {
+  border-color: var(--brand-primary);
+  background: var(--bg-surface);
 }
 
 .trip-go-btn {
+  min-height: 40px;
+  height: 40px;
+  padding: 0 14px;
+  border-radius: var(--r-xs);
   flex-shrink: 0;
-}
-
-.trip-datetime-row {
-  display: grid;
-  grid-template-columns: 1.25fr 1fr;
-  gap: var(--sp-2);
-}
-
-.trip-dt-field {
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
-}
-
-.trip-dt-label {
-  font-size: 11px;
-  font-weight: 600;
-  color: var(--ink-secondary);
-  padding-left: 2px;
-}
-
-.trip-dt-field input {
-  width: 100%;
-  min-width: 0;
-  font-variant-numeric: tabular-nums;
 }
 
 /* Prevent iOS Safari accidental zoom on UI bars & inputs (allow pinch-zoom ONLY on #map) */
@@ -1949,8 +1953,15 @@ button.status-pill {
 @media (max-width: 1023px) {
   .text-input,
   .text-input.compact,
-  .trip-input {
+  .trip-input,
+  .trip-ol-select,
+  .trip-ol-input {
     font-size: 16px;
+  }
+
+  .trip-ol-select,
+  .trip-ol-input {
+    padding: 0 5px;
   }
 }
 
@@ -1962,51 +1973,243 @@ button.status-pill {
   flex-shrink: 0;
 }
 
-.trip-itinerary-card {
+/* SBB / DB Navigator Utilitarian Timetable Matrix (#3) */
+.trip-matrix-head {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: grid;
+  grid-template-columns: 1fr 70px 58px;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: 6px var(--sp-4);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--ink-secondary);
+}
+
+.trip-mh-transfer {
+  text-align: center;
+}
+
+.trip-mh-dur {
+  text-align: right;
+}
+
+.trip-matrix-row {
   appearance: none;
-  width: calc(100% - 24px);
-  margin: var(--sp-2) var(--sp-3);
-  border: 1px solid var(--border-subtle);
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
   background: var(--bg-surface);
   color: var(--ink-primary);
-  border-radius: var(--r-md);
-  padding: var(--sp-3) var(--sp-4);
+  padding: 11px var(--sp-4);
   text-align: left;
   cursor: pointer;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-2);
-  transition: border-color 0.15s ease, background-color 0.15s ease;
+  gap: 8px;
+  transition: background-color 0.1s ease;
 }
 
-.trip-itinerary-card:hover {
-  border-color: var(--brand-primary);
+.trip-matrix-row:hover {
   background: var(--bg-tint);
 }
 
-.trip-it-top {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: var(--sp-2);
+.trip-matrix-row.is-tight {
+  background: rgba(245, 158, 11, 0.06);
 }
 
-.trip-it-times {
+.trip-matrix-row.is-risk {
+  background: rgba(185, 28, 28, 0.06);
+}
+
+.trip-matrix-top {
+  display: grid;
+  grid-template-columns: 1fr 70px 58px;
+  gap: var(--sp-2);
+  align-items: center;
+}
+
+.trip-matrix-times {
   font-family: var(--font-display);
-  font-size: 16px;
+  font-size: 15.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   display: inline-flex;
   align-items: center;
-  gap: 6px;
+  gap: 7px;
+  white-space: nowrap;
 }
 
-.trip-it-dur {
+.trip-rt-dot {
+  width: 7px;
+  height: 7px;
+  border-radius: var(--r-pill);
+  background: var(--border-strong);
+  flex-shrink: 0;
+}
+
+.trip-rt-dot.is-live { background: var(--status-live); }
+.trip-rt-dot.is-warn { background: var(--status-warn); }
+.trip-rt-dot.is-alert { background: var(--status-alert); }
+
+.trip-tr-cell {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.trip-tr-cell.is-direct {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+}
+
+.trip-tr-cell.is-ok {
+  background: var(--status-live-bg);
+  color: var(--status-live);
+}
+
+.trip-tr-cell.is-tight {
+  background: var(--status-warn-bg);
+  color: var(--status-warn);
+  border: 1px solid rgba(180, 83, 9, 0.3);
+}
+
+.trip-tr-cell.is-risk {
+  background: var(--status-alert-bg);
+  color: var(--status-alert);
+  border: 1px solid rgba(185, 28, 28, 0.35);
+}
+
+.trip-matrix-dur {
   font-family: var(--font-display);
-  font-size: 15px;
+  font-size: 14.5px;
   font-weight: 700;
   color: var(--brand-primary);
   font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+/* Proportional Visual Leg Timeline Bar */
+.trip-timeline-bar {
+  display: flex;
+  align-items: center;
+  gap: 3px;
+  width: 100%;
+  min-height: 24px;
+}
+
+.trip-tleg {
+  height: 24px;
+  border-radius: 4px;
+  padding: 0 6px;
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
+  min-width: 28px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trip-tleg.is-walk {
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  border: 1px solid var(--border-subtle);
+  font-weight: 600;
+  font-size: 11px;
+  min-width: 30px;
+  padding: 0 3px;
+}
+
+.trip-tleg.is-bus {
+  background: var(--mode-bus);
+  color: #FFFFFF;
+}
+
+.trip-tleg.is-tram {
+  background: var(--mode-tram);
+  color: #FFFFFF;
+}
+
+.trip-tleg.is-rail {
+  background: var(--mode-rail);
+  color: #FFFFFF;
+}
+
+.trip-tleg-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.trip-tconn {
+  width: 12px;
+  height: 0;
+  border-top: 2px dashed var(--border-strong);
+  flex-shrink: 0;
+}
+
+.trip-tconn.is-ok { border-top-color: var(--status-live); }
+.trip-tconn.is-tight { border-top-color: var(--status-warn); }
+.trip-tconn.is-risk { border-top-color: var(--status-alert); }
+
+.trip-matrix-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  font-size: 12px;
+  color: var(--ink-secondary);
+}
+
+.trip-foot-stops {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.trip-foot-stops.is-warn {
+  color: var(--status-warn);
+  font-weight: 600;
+}
+
+.trip-foot-stops.is-alert {
+  color: var(--status-alert);
+  font-weight: 600;
+}
+
+.trip-foot-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.trip-foot-alert {
+  color: var(--status-warn);
+  font-weight: 700;
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
 }
 
 .trip-leg-chain {

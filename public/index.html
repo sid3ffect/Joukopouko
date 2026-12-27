@@ -189,24 +189,24 @@
 
             <div id="tripQuickPlaces" class="trip-quick-places hidden" aria-label="Tallennetut paikat"></div>
 
-            <div class="trip-controls-bar">
-              <div class="segmented-control" role="radiogroup" aria-label="Aikavalinta">
-                <button class="seg-btn trip-mode-btn active" role="radio" aria-checked="true" data-trip-mode="now" type="button">Nyt</button>
-                <button class="seg-btn trip-mode-btn" role="radio" aria-checked="false" data-trip-mode="depart" type="button">Lähtö</button>
-                <button class="seg-btn trip-mode-btn" role="radio" aria-checked="false" data-trip-mode="arrive" type="button">Perillä</button>
+            <div class="trip-oneline-bar">
+              <div class="trip-ol-mode">
+                <label for="tripModeSelect" class="sr-only">Aikavalinta</label>
+                <select id="tripModeSelect" class="trip-ol-select" aria-label="Aikavalinta">
+                  <option value="now">Nyt</option>
+                  <option value="depart">Lähtö</option>
+                  <option value="arrive">Perillä</option>
+                </select>
               </div>
-              <button id="tripSearchBtn" class="btn-primary trip-go-btn" type="button">Hae reitit</button>
-            </div>
-
-            <div id="tripDateTimeRow" class="trip-datetime-row">
-              <div class="trip-dt-field">
-                <label for="tripDateInput" class="trip-dt-label">Päivä</label>
-                <input id="tripDateInput" type="date" class="text-input compact" />
+              <div class="trip-ol-date">
+                <label for="tripDateInput" class="sr-only">Päivämäärä</label>
+                <input id="tripDateInput" type="date" class="trip-ol-input" aria-label="Päivämäärä" />
               </div>
-              <div class="trip-dt-field">
-                <label for="tripTimeInput" class="trip-dt-label">Kello</label>
-                <input id="tripTimeInput" type="time" class="text-input compact" />
+              <div class="trip-ol-time">
+                <label for="tripTimeInput" class="sr-only">Kellonaika</label>
+                <input id="tripTimeInput" type="time" class="trip-ol-input" aria-label="Kellonaika" />
               </div>
+              <button id="tripSearchBtn" class="btn-primary trip-go-btn" type="button">Hae</button>
             </div>
           </div>
 

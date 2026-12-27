@@ -452,7 +452,7 @@ const els = {
   tripToInput: document.getElementById("tripToInput"),
   tripSwapBtn: document.getElementById("tripSwapBtn"),
   tripQuickPlaces: document.getElementById("tripQuickPlaces"),
-  tripDateTimeRow: document.getElementById("tripDateTimeRow"),
+  tripModeSelect: document.getElementById("tripModeSelect"),
   tripDateInput: document.getElementById("tripDateInput"),
   tripTimeInput: document.getElementById("tripTimeInput"),
   tripSearchBtn: document.getElementById("tripSearchBtn"),
@@ -4650,44 +4650,130 @@ function renderTripResults(itineraries) {
     return;
   }
 
-  els.tripResultsList.innerHTML = itineraries
-    .map((it, idx) => {
-      const chain = it.legs
-        .map((l) => {
-          if (l.mode === "WALK") {
-            return `<span class="line-badge is-sm is-walk">${SVG_ICONS.walk} ${l.durationMin} min</span>`;
-          }
-          const icon = l.mode === "TRAM" ? SVG_ICONS.tram : l.mode === "RAIL" ? SVG_ICONS.train : "";
-          return `<span class="line-badge is-sm${legBadgeClass(l.mode)}">${icon}${escapeHtml(l.routeShortName || l.mode)}</span>`;
-        })
-        .join(`<span class="trip-leg-arrow" aria-hidden="true">›</span>`);
+  const headHtml = `<div class="trip-matrix-head" aria-hidden="true">
+    <span>LÄHTÖ — PERILLÄ</span>
+    <span class="trip-mh-transfer">VAIHTO</span>
+    <span class="trip-mh-dur">KESTO</span>
+  </div>`;
 
-      const firstTransit = it.legs.find((l) => l.mode !== "WALK");
-      const firstStopNote = firstTransit
-        ? `Pysäkiltä ${escapeHtml(firstTransit.from.name)} klo ${formatClockMs(firstTransit.startMs)}`
-        : "Kävelyreitti";
-      const rtTag = it.hasRealtime ? `<span class="status-badge is-live">Reaaliaikainen</span>` : "";
-      const alertTag =
-        it.alertsCount > 0
-          ? `<span class="status-badge is-warn">${SVG_ICONS.alert} ${it.alertsCount}</span>`
+  const rowsHtml = itineraries
+    .map((it, idx) => {
+      const transfers = it.transfers || [];
+      const worstTr =
+        transfers.find((t) => t.status === "risk") ||
+        transfers.find((t) => t.status === "tight") ||
+        transfers[0] ||
+        null;
+
+      const anyDelay = it.legs.some((l) => l.startDelayMin >= 2 || l.endDelayMin >= 2);
+      const maxDelay = Math.max(0, ...it.legs.map((l) => Math.max(l.startDelayMin || 0, l.endDelayMin || 0)));
+
+      // Transfer column cell
+      let trCellHtml = `<span class="trip-tr-cell is-direct">Suora</span>`;
+      let rowToneCls = "";
+      if (worstTr) {
+        const extra = transfers.length > 1 ? ` ·${transfers.length}` : "";
+        if (worstTr.status === "risk") {
+          trCellHtml = `<span class="trip-tr-cell is-risk">MYÖH.</span>`;
+          rowToneCls = " is-risk";
+        } else if (worstTr.status === "tight") {
+          trCellHtml = `<span class="trip-tr-cell is-tight">! ${worstTr.gapMin}m</span>`;
+          rowToneCls = " is-tight";
+        } else {
+          trCellHtml = `<span class="trip-tr-cell is-ok">⇄ ${worstTr.gapMin}m${extra}</span>`;
+        }
+      }
+
+      // Live / Delay status dot
+      const rtDotCls =
+        worstTr?.status === "risk"
+          ? "is-alert"
+          : anyDelay || worstTr?.status === "tight"
+          ? "is-warn"
+          : it.hasRealtime
+          ? "is-live"
           : "";
 
-      return `<button class="trip-itinerary-card" data-it-idx="${idx}" type="button">
-        <div class="trip-it-top">
-          <div class="trip-it-times">${formatClockMs(it.startMs)} → ${formatClockMs(it.endMs)}</div>
-          <div class="trip-it-dur">${it.durationMin} min</div>
+      // Map transfer status by leg index so proportional bar shows dashed transfer connectors
+      const trAfterLeg = new Map();
+      for (const t of transfers) trAfterLeg.set(t.afterLegIndex, t);
+
+      const timelineHtml = it.legs
+        .map((l, legIdx) => {
+          const weight = Math.max(2, l.durationMin || 1);
+          let legHtml = "";
+          if (l.mode === "WALK") {
+            const walkTxt = l.durationMin >= 8 ? `Kävely ${l.durationMin}m` : `${l.durationMin}m`;
+            legHtml = `<span class="trip-tleg is-walk" style="flex:${weight} 1 0%" title="Kävely ${l.durationMin} min (${formatDistance(l.distanceM)})">
+              <span class="trip-tleg-label">${walkTxt}</span>
+            </span>`;
+          } else {
+            const modeCls = l.mode === "TRAM" ? "is-tram" : l.mode === "RAIL" ? "is-rail" : "is-bus";
+            const modePrefix = l.mode === "TRAM" ? "Ratikka " : l.mode === "RAIL" ? "" : "";
+            const delaySuffix = l.startDelayMin >= 2 ? ` +${l.startDelayMin}m` : "";
+            const text =
+              weight >= 10
+                ? `${modePrefix}${escapeHtml(l.routeShortName || l.mode)} · ${l.durationMin}m${delaySuffix}`
+                : `${escapeHtml(l.routeShortName || l.mode)}${delaySuffix}`;
+            legHtml = `<span class="trip-tleg ${modeCls}" style="flex:${weight} 1 0%" title="${escapeHtml(l.routeShortName || l.mode)} · ${l.durationMin} min">
+              <span class="trip-tleg-label">${text}</span>
+            </span>`;
+          }
+
+          // Add crisp dashed connector when directly followed by a transfer
+          const tr = trAfterLeg.get(legIdx);
+          if (tr && tr.beforeLegIndex === legIdx + 1) {
+            const cCls = tr.status === "risk" ? "is-risk" : tr.status === "tight" ? "is-tight" : "is-ok";
+            return `${legHtml}<span class="trip-tconn ${cCls}" aria-hidden="true"></span>`;
+          }
+          return legHtml;
+        })
+        .join("");
+
+      // Bottom stop summary line
+      const transitLegs = it.legs.filter((l) => l.mode !== "WALK");
+      let footText = "Kävelyreitti";
+      let footCls = "";
+      if (worstTr && worstTr.status === "risk") {
+        footText = `Vaihto vaarassa (${worstTr.gapMin} min) pysäkillä ${worstTr.stopName}`;
+        footCls = " is-alert";
+      } else if (worstTr && worstTr.status === "tight") {
+        footText = `Tiukka vaihto (${worstTr.gapMin} min) pysäkillä ${worstTr.stopName}`;
+        footCls = " is-warn";
+      } else if (transitLegs.length > 0) {
+        const stopNames = [transitLegs[0].from.name];
+        for (const tl of transitLegs) {
+          if (tl.to.name && stopNames[stopNames.length - 1] !== tl.to.name) {
+            stopNames.push(tl.to.name);
+          }
+        }
+        footText = stopNames.join(" → ") + (maxDelay >= 2 ? ` · +${maxDelay}m myöh.` : "");
+      }
+
+      const alertHtml =
+        it.alertsCount > 0
+          ? `<span class="trip-foot-alert" title="${it.alertsCount} liikennetiedotetta">${SVG_ICONS.alert}${it.alertsCount}</span>`
+          : "";
+
+      return `<button class="trip-matrix-row${rowToneCls}" data-it-idx="${idx}" type="button">
+        <div class="trip-matrix-top">
+          <div class="trip-matrix-times">
+            <span class="trip-rt-dot ${rtDotCls}" aria-hidden="true"></span>
+            <span>${formatClockMs(it.startMs)} — ${formatClockMs(it.endMs)}</span>
+          </div>
+          ${trCellHtml}
+          <div class="trip-matrix-dur">${it.durationMin} min</div>
         </div>
-        <div class="trip-leg-chain">${chain}</div>
-        <div class="trip-it-meta">
-          <span class="trip-walk-meta">${SVG_ICONS.walk} ${formatDistance(it.walkMeters)}</span>
-          <span>${firstStopNote}</span>
-          ${rtTag}
-          ${alertTag}
-          ${formatTransferBadgeHtml(it)}
+        <div class="trip-timeline-bar">${timelineHtml}</div>
+        <div class="trip-matrix-foot">
+          <span class="trip-foot-stops${footCls}">${escapeHtml(footText)}</span>
+          <span class="trip-foot-right">${alertHtml}<span>${formatDistance(it.walkMeters)}</span></span>
         </div>
       </button>`;
     })
     .join("");
+
+  els.tripResultsList.innerHTML = headHtml + rowsHtml;
 
   els.tripResultsList.querySelectorAll("[data-it-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -5237,20 +5323,16 @@ function syncTripDateTimeToNow() {
 
 function setTripMode(mode) {
   state.tripMode = mode || "now";
-  document.querySelectorAll(".trip-mode-btn").forEach((b) => {
-    const active = b.dataset.tripMode === state.tripMode;
-    b.classList.toggle("active", active);
-    b.setAttribute("aria-checked", String(active));
-  });
+  if (els.tripModeSelect && els.tripModeSelect.value !== state.tripMode) {
+    els.tripModeSelect.value = state.tripMode;
+  }
   if (state.tripMode === "now") {
     syncTripDateTimeToNow();
   }
 }
 
-document.querySelectorAll(".trip-mode-btn").forEach((btn) => {
-  btn.addEventListener("click", () => {
-    setTripMode(btn.dataset.tripMode || "now");
-  });
+els.tripModeSelect?.addEventListener("change", () => {
+  setTripMode(els.tripModeSelect.value || "now");
 });
 
 [els.tripDateInput, els.tripTimeInput].forEach((inputEl) => {
