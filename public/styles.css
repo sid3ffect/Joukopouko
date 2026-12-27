@@ -3830,6 +3830,475 @@ button.status-pill {
 }
 
 /* ==========================================================================
+   Clickable Service Alert Stops & Focused Stop Map Pin
+   ========================================================================== */
+
+.alert-card.has-stop-target {
+  cursor: pointer;
+  transition: border-color 0.08s ease, background-color 0.08s ease;
+}
+
+.alert-card.has-stop-target:hover {
+  border-color: var(--brand-primary);
+  background: var(--bg-subtle);
+}
+
+.alert-card.has-stop-target.is-severe:hover {
+  border-left-color: var(--status-alert);
+}
+
+.alert-card.has-stop-target:focus-visible {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 2px;
+}
+
+.alert-stop-btn {
+  appearance: none;
+  border: 1px solid var(--border-strong);
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  border-radius: var(--r-sm);
+  padding: 4px 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  cursor: pointer;
+  transition: border-color 0.08s ease, background-color 0.08s ease, color 0.08s ease;
+}
+
+.alert-stop-btn svg {
+  flex-shrink: 0;
+  color: var(--brand-primary);
+}
+
+.alert-card.is-severe .alert-stop-btn svg {
+  color: var(--status-alert);
+}
+
+.alert-stop-btn:hover {
+  border-color: var(--brand-primary);
+  background: var(--brand-primary-tint);
+  color: var(--brand-primary);
+}
+
+.alert-route-btn {
+  appearance: none;
+  border: none;
+  cursor: pointer;
+  transition: filter 0.08s ease;
+}
+
+.alert-route-btn:hover {
+  filter: brightness(1.12);
+}
+
+.alert-card-footer-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 2px;
+}
+
+.alert-map-hint {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.focus-stop-pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  pointer-events: none;
+}
+
+.focus-stop-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 5px 9px;
+  border-radius: var(--r-sm);
+  background: var(--brand-primary);
+  color: #ffffff;
+  border: 1px solid #ffffff;
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+  max-width: 220px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 2px 6px rgba(9, 13, 22, 0.28);
+}
+
+.focus-stop-pill span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.focus-stop-pill svg {
+  flex-shrink: 0;
+}
+
+.focus-stop-dot {
+  width: 12px;
+  height: 12px;
+  border-radius: 50%;
+  background: var(--brand-primary);
+  border: 2.5px solid #ffffff;
+  margin-top: 3px;
+  box-shadow: 0 1px 4px rgba(9, 13, 22, 0.35);
+}
+
+.focus-stop-pin.is-alert .focus-stop-pill,
+.focus-stop-pin.is-alert .focus-stop-dot {
+  background: var(--status-alert);
+}
+
+.focus-stop-pin.is-warn .focus-stop-pill,
+.focus-stop-pin.is-warn .focus-stop-dot {
+  background: var(--status-warn);
+}
+
+/* ==========================================================================
+   Universal Omni-Bar (Desktop Trigger + Top-Anchored Command Surface)
+   ========================================================================== */
+
+.desktop-omni-trigger {
+  appearance: none;
+  width: 100%;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-sm);
+  background: var(--bg-subtle);
+  color: var(--ink-muted);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  cursor: pointer;
+  text-align: left;
+  transition: border-color 0.08s ease, background-color 0.08s ease, color 0.08s ease;
+}
+
+.desktop-omni-trigger:hover {
+  border-color: var(--brand-primary);
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+}
+
+.desktop-omni-placeholder {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.omni-kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--r-xs);
+  padding: 2px 5px;
+  line-height: 1.2;
+  flex-shrink: 0;
+}
+
+.omni-overlay {
+  align-items: flex-start;
+  justify-content: center;
+  padding: calc(var(--safe-top) + 10px) 10px 16px;
+}
+
+.omni-dialog {
+  width: 100%;
+  max-width: 520px;
+  max-height: min(76dvh, 620px);
+  border-radius: var(--r-md);
+  border: 1px solid var(--border-strong);
+  background: var(--bg-surface);
+  box-shadow: 0 8px 24px rgba(9, 13, 22, 0.22);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.omni-input-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px 6px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  flex-shrink: 0;
+}
+
+.omni-search-icon {
+  color: var(--brand-primary);
+  flex-shrink: 0;
+}
+
+.omni-input {
+  flex: 1;
+  min-width: 0;
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 500;
+  line-height: 1.3;
+  min-height: 40px;
+  padding: 4px 0;
+  outline: none;
+  -webkit-appearance: none;
+}
+
+.omni-input::placeholder {
+  color: var(--ink-muted);
+  font-weight: 400;
+}
+
+.omni-input::-webkit-search-cancel-button {
+  -webkit-appearance: none;
+  appearance: none;
+}
+
+.omni-clear-btn {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-xs);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.omni-clear-btn:hover {
+  border-color: var(--border-strong);
+  color: var(--ink-primary);
+}
+
+.omni-cancel-btn {
+  appearance: none;
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--ink-primary);
+  border-radius: var(--r-sm);
+  padding: 0 10px;
+  min-height: 34px;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.omni-cancel-btn:hover {
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
+.omni-results {
+  padding: 6px 0 8px;
+  overflow-y: auto;
+  flex: 1;
+}
+
+.omni-sec-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 8px 14px 4px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+  color: var(--ink-muted);
+}
+
+.omni-sec-count {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  text-transform: none;
+  letter-spacing: 0;
+}
+
+.omni-sec-action {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--brand-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  text-transform: none;
+  letter-spacing: 0;
+  cursor: pointer;
+  padding: 2px 4px;
+}
+
+.omni-sec-action:hover {
+  text-decoration: underline;
+}
+
+.omni-row-wrap {
+  display: flex;
+  align-items: stretch;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.omni-row-wrap:last-child {
+  border-bottom: none;
+}
+
+.omni-row {
+  appearance: none;
+  border: none;
+  background: transparent;
+  color: var(--ink-primary);
+  flex: 1;
+  min-width: 0;
+  padding: 9px 14px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.06s ease;
+}
+
+.omni-row:hover,
+.omni-row.is-kbd-active {
+  background: var(--bg-subtle);
+}
+
+.omni-row.is-kbd-active {
+  box-shadow: inset 3px 0 0 var(--brand-primary);
+}
+
+.omni-icon-box {
+  width: 28px;
+  height: 28px;
+  border-radius: var(--r-xs);
+  border: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--ink-secondary);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.omni-icon-box.is-pin {
+  color: var(--brand-primary);
+}
+
+.omni-inline-meta {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-muted);
+}
+
+.omni-live-pill {
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.omni-live-pill.is-live {
+  color: var(--status-live);
+}
+
+.omni-action-tag {
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--brand-primary);
+  white-space: nowrap;
+  flex-shrink: 0;
+}
+
+.omni-quick-route-btn {
+  appearance: none;
+  border: none;
+  border-left: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--brand-primary);
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.omni-quick-route-btn:hover {
+  background: var(--brand-primary-tint);
+}
+
+.omni-pin-only-btn {
+  appearance: none;
+  border: none;
+  border-left: 1px solid var(--border-subtle);
+  background: transparent;
+  color: var(--ink-secondary);
+  width: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+
+.omni-pin-only-btn:hover {
+  background: var(--bg-subtle);
+  color: var(--brand-primary);
+}
+
+.omni-addr-card-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.omni-addr-card-actions .btn-primary {
+  width: 100%;
+}
+
+@media (min-width: 1024px) {
+  .omni-overlay {
+    padding-top: 56px;
+  }
+
+  .omni-input {
+    font-size: 14.5px;
+  }
+}
+
+/* ==========================================================================
    Reduced Motion (WCAG 2.3.3)
    ========================================================================== */
 

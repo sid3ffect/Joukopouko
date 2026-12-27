@@ -107,7 +107,7 @@
         entities {
           __typename
           ... on Route { gtfsId shortName }
-          ... on Stop { gtfsId name }
+          ... on Stop { gtfsId name code lat lon }
         }
       }
     }
@@ -155,7 +155,13 @@
           routes.push({ id: rid, shortName: ent.shortName || rid });
         } else if (ent.__typename === "Stop") {
           const sid = stripFeedPrefix(ent.gtfsId);
-          stops.push({ id: sid, name: ent.name || sid });
+          stops.push({
+            id: sid,
+            name: ent.name || sid,
+            code: ent.code || "",
+            lat: typeof ent.lat === "number" ? ent.lat : null,
+            lon: typeof ent.lon === "number" ? ent.lon : null,
+          });
         }
       }
 

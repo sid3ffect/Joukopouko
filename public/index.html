@@ -53,12 +53,6 @@
           </button>
 
           <div class="panel-header-actions">
-            <button id="stopSearchBtn" class="btn-icon" type="button" aria-label="Hae pysäkkiä" title="Hae pysäkkiä (Ctrl+K)">
-              <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="11" cy="11" r="7" />
-                <line x1="21" y1="21" x2="16.65" y2="16.65" />
-              </svg>
-            </button>
             <button id="menuBtn" class="btn-icon" type="button" aria-label="Avaa asetukset" aria-haspopup="dialog" aria-expanded="false" aria-controls="menuOverlay" title="Asetukset">
               <svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                 <line x1="4" y1="7" x2="20" y2="7" />
@@ -68,6 +62,15 @@
             </button>
           </div>
         </div>
+
+        <button id="stopSearchBtn" class="desktop-omni-trigger" type="button" aria-label="Hae linjaa, pysäkkiä tai osoitetta" title="Hae linjaa, pysäkkiä tai osoitetta (Ctrl+K)">
+          <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <span class="desktop-omni-placeholder">Hae linja, pysäkki tai osoite…</span>
+          <kbd class="omni-kbd" aria-hidden="true">Ctrl K</kbd>
+        </button>
 
         <div class="panel-sub-status">
           <span id="headerTitle" class="panel-context-label">Kaikki linjat</span>
@@ -245,12 +248,12 @@
             </span>
           </button>
 
-          <button id="mobileSearchBtn" class="mobile-search-trigger" type="button" aria-label="Hae pysäkkiä">
+          <button id="mobileSearchBtn" class="mobile-search-trigger" type="button" aria-label="Hae linjaa, pysäkkiä tai osoitetta">
             <svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
               <circle cx="11" cy="11" r="7" />
               <line x1="21" y1="21" x2="16.65" y2="16.65" />
             </svg>
-            <span>Hae pysäkkiä…</span>
+            <span>Linja, pysäkki, osoite…</span>
           </button>
 
           <button id="mobileMenuBtn" class="btn-icon mobile-menu-btn" type="button" aria-label="Avaa asetukset" aria-haspopup="dialog" aria-expanded="false" aria-controls="menuOverlay">
@@ -593,47 +596,32 @@
       </div>
     </div>
 
-    <!-- Stop Search Modal -->
-    <div id="stopModal" class="dialog-overlay hidden" role="dialog" aria-modal="true" aria-labelledby="stopModalTitle">
-      <div class="modal-dialog">
-        <div class="dialog-header">
-          <h2 id="stopModalTitle" class="dialog-title">Hae pysäkkiä</h2>
-          <button id="closeStopModalBtn" class="btn-icon" type="button" aria-label="Sulje pysäkkihaku">
-            <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+    <!-- Universal Omni-Bar Search Overlay (Routes + Stops + Addresses) -->
+    <div id="stopModal" class="dialog-overlay omni-overlay hidden" role="dialog" aria-modal="true" aria-label="Hae linjaa, pysäkkiä tai osoitetta">
+      <div class="modal-dialog omni-dialog">
+        <div class="omni-input-bar">
+          <svg class="omni-search-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <line x1="21" y1="21" x2="16.65" y2="16.65" />
+          </svg>
+          <label for="stopSearchInput" class="sr-only">Hae linjaa, pysäkkiä tai osoitetta</label>
+          <input
+            id="stopSearchInput"
+            type="search"
+            class="omni-input"
+            placeholder="Hae linja, pysäkki tai osoite…"
+            autocomplete="off"
+            enterkeyhint="search"
+          />
+          <button id="omniClearBtn" class="omni-clear-btn hidden" type="button" aria-label="Tyhjennä haku">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
               <line x1="18" y1="6" x2="6" y2="18" />
               <line x1="6" y1="6" x2="18" y2="18" />
             </svg>
           </button>
+          <button id="closeStopModalBtn" class="omni-cancel-btn" type="button" aria-label="Sulje haku">Sulje</button>
         </div>
-        <div class="panel-toolbar">
-          <div class="search-field">
-            <label for="stopSearchInput" class="sr-only">Pysäkin nimi tai koodi</label>
-            <svg class="search-field-icon" viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-              <circle cx="11" cy="11" r="7" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-            <input
-              id="stopSearchInput"
-              type="search"
-              class="text-input has-icon"
-              placeholder="Kirjoita pysäkin nimi…"
-              autocomplete="off"
-            />
-          </div>
-          <div class="filter-chip-row">
-            <button id="nearStopsGpsBtn" class="chip" type="button">
-              <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                <circle cx="12" cy="12" r="3.5" />
-                <line x1="12" y1="2" x2="12" y2="6" />
-                <line x1="12" y1="18" x2="12" y2="22" />
-                <line x1="2" y1="12" x2="6" y2="12" />
-                <line x1="18" y1="12" x2="22" y2="12" />
-              </svg>
-              <span id="nearStopsGpsLabel">Lähimmät pysäkit</span>
-            </button>
-          </div>
-        </div>
-        <div id="stopList" class="scroll-list modal-scroll-body"></div>
+        <div id="stopList" class="scroll-list omni-results" role="listbox" aria-label="Hakutulokset"></div>
       </div>
     </div>
 
