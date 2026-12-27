@@ -1860,10 +1860,131 @@ function renderVehicles() {
   }
 }
 
+const oppDirEtaCache = new Map();
+
+function shortenHeadsignForFlip(raw) {
+  let s = String(raw || "").trim();
+  if (!s) return "";
+  // Drop trailing bay letters ("Hervantajärvi A" -> "Hervantajärvi", "Keskustori D" -> "Keskustori")
+  s = s.replace(/\s+[A-Z0-9]{1,2}$/, "");
+  // Drop "LUT-" prefix for compactness ("LUT-Yliopisto" -> "Yliopisto")
+  s = s.replace(/^LUT-/i, "");
+  // If formatted "A → B", keep destination B
+  if (s.includes("→")) s = s.split("→").pop().trim();
+  else if (s.includes(" - ")) s = s.split(" - ").pop().trim();
+  if (s.length > 13) s = s.slice(0, 12).trim() + "…";
+  return s;
+}
+
+function getOppositeDirectionMeta() {
+  if (
+    !state.selectedRouteId ||
+    state.selectedRouteId === FAVORITES_VIEW_ID ||
+    state.selectedDirection === "all"
+  ) {
+    return null;
+  }
+  const dirs = state.selectedRouteDetails?.directions || [];
+  if (dirs.length < 2) return null;
+  return dirs.find((d) => d.directionId !== state.selectedDirection) || null;
+}
+
+function pickOppReferenceStop(oppDir) {
+  const stops = oppDir?.stops || [];
+  if (stops.length === 0) return null;
+  let refLat = null;
+  let refLon = null;
+  if (state.activePlaceId) {
+    const place = getPlacesForRoute(state.currentCity.id, state.selectedRouteId).find(
+      (p) => p.id === state.activePlaceId
+    );
+    if (place) {
+      refLat = place.lat;
+      refLon = place.lon;
+    }
+  } else if (state.userPos) {
+    refLon = state.userPos[0];
+    refLat = state.userPos[1];
+  }
+  if (refLat !== null && refLon !== null) {
+    let best = stops[0];
+    let bestD = Infinity;
+    for (const s of stops) {
+      const d = window.haversineMeters(refLat, refLon, s.lat, s.lon);
+      if (d < bestD) {
+        bestD = d;
+        best = s;
+      }
+    }
+    if (bestD < 15000) return best;
+  }
+  return stops[0];
+}
+
+function applyDirectionSwapLabel(oppDir, oppCount, etaInfo) {
+  if (!els.directionSwapText) return;
+  const swapWrap = document.getElementById("directionSwapIcon");
+  const shortDest = oppDir ? shortenHeadsignForFlip(oppDir.headsign || oppDir.label) : "";
+
+  if (etaInfo && etaInfo.minutesUntil !== null && etaInfo.minutesUntil <= 60) {
+    const minStr = etaInfo.minutesUntil === 0 ? "Nyt" : `${etaInfo.minutesUntil}m`;
+    els.directionSwapText.textContent = shortDest ? `${shortDest} ${minStr}` : `Käännä · ${minStr}`;
+    swapWrap?.classList.toggle("has-live", Boolean(etaInfo.realtime));
+    return;
+  }
+
+  swapWrap?.classList.remove("has-live");
+  if (shortDest && oppCount > 0) {
+    els.directionSwapText.textContent = `${shortDest} (${oppCount})`;
+  } else if (shortDest) {
+    els.directionSwapText.textContent = shortDest;
+  } else {
+    els.directionSwapText.textContent = oppCount > 0 ? `Käännä (${oppCount})` : "Käännä";
+  }
+}
+
 function updateDirectionSwapHint() {
   if (!els.directionSwapText) return;
-  const opp = getOppositeDirectionBusCount();
-  els.directionSwapText.textContent = opp > 0 ? `Käännä (${opp})` : "Käännä";
+  const oppDir = getOppositeDirectionMeta();
+  const oppCount = getOppositeDirectionBusCount();
+  if (!oppDir) {
+    applyDirectionSwapLabel(null, oppCount, null);
+    return;
+  }
+
+  const cityId = state.currentCity.id;
+  const routeId = state.selectedRouteId;
+  const refStop = pickOppReferenceStop(oppDir);
+  if (!refStop) {
+    applyDirectionSwapLabel(oppDir, oppCount, null);
+    return;
+  }
+
+  const cacheKey = `${cityId}:${routeId}:${oppDir.directionId}:${refStop.id}`;
+  const cached = oppDirEtaCache.get(cacheKey);
+  const now = Date.now();
+  if (cached && now - cached.ts < 20000) {
+    applyDirectionSwapLabel(oppDir, oppCount, cached.eta);
+    return;
+  }
+
+  // Show immediate label while fetching stop bucket once
+  applyDirectionSwapLabel(oppDir, oppCount, cached?.eta || null);
+  oppDirEtaCache.set(cacheKey, { ts: now, eta: cached?.eta || null });
+
+  scheduleEngine
+    .getStopDepartures(cityId, refStop.id, state.vehicles, state.routesById, state.stopsById, 1, routeId)
+    .then((depData) => {
+      const next = depData?.next || null;
+      const eta = next
+        ? { minutesUntil: next.minutesUntil, realtime: Boolean(next.realtime) }
+        : null;
+      oppDirEtaCache.set(cacheKey, { ts: Date.now(), eta });
+      if (state.currentCity.id === cityId && state.selectedRouteId === routeId) {
+        applyDirectionSwapLabel(getOppositeDirectionMeta(), getOppositeDirectionBusCount(), eta);
+      }
+    })
+    .catch(() => {});
 }
 
 function renderRouteChipsStrip(vehiclesOnRoute = getVisibleRouteVehicles()) {
@@ -3035,24 +3156,52 @@ async function renderStopDepartures(stopId, customSubtitle = null) {
     return;
   }
 
-  els.infoCardBody.innerHTML =
-    stopAlertsHtml +
-    walkHtml +
-    data.byRoute
-      .map((grp) => {
-        const timesHtml = grp.departures.map(formatDepartureChipHtml).join("");
-        const isTram = state.routesById.get(grp.routeId)?.mode === "TRAM";
-        return `<div class="dep-row">
-          <button class="line-badge${isTram ? " is-tram" : ""}" data-route-id="${escapeHtml(grp.routeId)}" type="button" title="Näytä linja ${escapeHtml(grp.routeShortName)} kartalla">
-            ${escapeHtml(grp.routeShortName)}
-          </button>
-          <div class="dep-times-col">
-            <div class="dep-headsign">→ ${escapeHtml(grp.headsign)}</div>
-            <div class="dep-times">${timesHtml}</div>
-          </div>
-        </div>`;
-      })
-      .join("");
+  const tableHead = `<div class="stop-table-head" aria-hidden="true">
+    <span>LINJA</span>
+    <span>SUUNTA</span>
+    <span class="stop-th-right">LÄHTÖ</span>
+    <span class="stop-th-right">KLO</span>
+  </div>`;
+
+  const tableRows = data.byRoute
+    .map((grp) => {
+      const first = grp.departures[0];
+      if (!first) return "";
+      const isTram = state.routesById.get(grp.routeId)?.mode === "TRAM";
+      const isLate = first.realtime && first.delayMinutes >= 2;
+      const etaCls = isLate ? " is-late" : first.realtime ? " is-live" : "";
+      const etaText =
+        first.minutesUntil === 0
+          ? "Nyt"
+          : first.minutesUntil <= 59
+          ? `${first.minutesUntil} min`
+          : first.estimatedTime;
+      const moreTimes = grp.departures
+        .slice(1, 4)
+        .map((d) => d.estimatedTime)
+        .join(" · ");
+      const strikeHtml = isLate
+        ? `<span class="stop-row-strike">${escapeHtml(first.scheduledTime)}</span>`
+        : "";
+
+      return `<div class="stop-table-row">
+        <button class="line-badge${isTram ? " is-tram" : ""}" data-route-id="${escapeHtml(grp.routeId)}" type="button" title="Näytä linja ${escapeHtml(grp.routeShortName)} kartalla">
+          ${escapeHtml(grp.routeShortName)}
+        </button>
+        <div class="stop-row-dest">
+          <div class="stop-row-headsign">${escapeHtml(grp.headsign)}</div>
+          ${moreTimes ? `<div class="stop-row-more">${escapeHtml(moreTimes)}</div>` : ""}
+        </div>
+        <div class="stop-row-eta${etaCls}">${escapeHtml(etaText)}</div>
+        <div class="stop-row-clock">
+          <span>${escapeHtml(first.estimatedTime)}</span>
+          ${strikeHtml}
+        </div>
+      </div>`;
+    })
+    .join("");
+
+  els.infoCardBody.innerHTML = stopAlertsHtml + walkHtml + tableHead + tableRows;
 
   els.infoCardBody.querySelectorAll("[data-route-id]").forEach((btn) => {
     btn.addEventListener("click", () => selectRoute(btn.dataset.routeId, true));

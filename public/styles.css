@@ -4,25 +4,25 @@
    ========================================================================== */
 
 :root {
-  /* Surface & Canvas Tokens (Light) */
-  --bg-canvas: #F8FAFC;
+  /* Surface & Canvas Tokens (Light — Utilitarian AAA Polish #5) */
+  --bg-canvas: #F4F6F9;
   --bg-surface: #FFFFFF;
   --bg-subtle: #F1F5F9;
   --bg-tint: #EAF2FA;
-  --bg-glass: rgba(255, 255, 255, 0.92);
-  --bg-backdrop: rgba(15, 23, 42, 0.44);
+  --bg-glass: #FFFFFF;
+  --bg-backdrop: rgba(9, 13, 22, 0.48);
 
   /* Brand Tokens */
   --brand-primary: #0F4C81;
   --brand-hover: #0B3A63;
   --brand-on: #FFFFFF;
 
-  /* Ink & Border Tokens */
-  --ink-primary: #0F172A;
-  --ink-secondary: #475569;
-  --ink-muted: #64748B;
-  --border-subtle: #E2E8F0;
-  --border-strong: #CBD5E1;
+  /* Ink & Border Tokens (WCAG AAA >= 10:1 primary & secondary) */
+  --ink-primary: #090D16;
+  --ink-secondary: #334155;
+  --ink-muted: #475569;
+  --border-subtle: #CBD5E1;
+  --border-strong: #94A3B8;
 
   /* Transit Mode Colors */
   --mode-bus: #0F4C81;
@@ -51,21 +51,22 @@
   --sp-6: 24px;
   --sp-8: 32px;
 
-  /* Border Radius Scale (5 Consistent Radii) */
-  --r-xs: 6px;
-  --r-sm: 8px;
-  --r-md: 12px;
-  --r-lg: 16px;
+  /* Sharp Utilitarian Border Radius Scale (#5: 4–6px) */
+  --r-xs: 4px;
+  --r-sm: 4px;
+  --r-md: 6px;
+  --r-lg: 6px;
   --r-pill: 999px;
 
-  /* Elevation Scale (3 Subtle Levels) */
+  /* Flat Crisp Elevation (1px structural hairlines, zero decorative blur shadows) */
   --shadow-none: none;
-  --shadow-float: 0 4px 16px rgba(15, 23, 42, 0.10), 0 1px 3px rgba(15, 23, 42, 0.06);
-  --shadow-sheet: 0 -6px 24px rgba(15, 23, 42, 0.14);
+  --shadow-float: 0 1px 2px rgba(9, 13, 22, 0.10);
+  --shadow-sheet: 0 -1px 0 var(--border-strong);
 
-  /* Typography */
+  /* Typography (Tabular Monospace for Timestamps & Countdowns) */
   --font-body: "Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-display: "Plus Jakarta Sans", "Inter", -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "JetBrains Mono", Menlo, Consolas, monospace;
 
   /* Safe Areas & Dynamic Layout Vars */
   --safe-top: env(safe-area-inset-top, 0px);
@@ -79,22 +80,22 @@
 }
 
 :root[data-theme="dark"] {
-  --bg-canvas: #0B1220;
-  --bg-surface: #111B2E;
-  --bg-subtle: #17233A;
+  --bg-canvas: #090D16;
+  --bg-surface: #0F172A;
+  --bg-subtle: #162033;
   --bg-tint: #162B47;
-  --bg-glass: rgba(17, 27, 46, 0.92);
-  --bg-backdrop: rgba(2, 6, 15, 0.65);
+  --bg-glass: #0F172A;
+  --bg-backdrop: rgba(2, 6, 15, 0.72);
 
   --brand-primary: #5EA8E6;
   --brand-hover: #7CC0F5;
-  --brand-on: #0B1220;
+  --brand-on: #090D16;
 
-  --ink-primary: #F1F5F9;
-  --ink-secondary: #94A3B8;
+  --ink-primary: #F8FAFC;
+  --ink-secondary: #CBD5E1;
   --ink-muted: #94A3B8;
-  --border-subtle: #24344F;
-  --border-strong: #33486B;
+  --border-subtle: #2A3A56;
+  --border-strong: #475D85;
 
   --mode-bus: #3B82C4;
   --mode-tram: #E0484E;
@@ -111,8 +112,8 @@
 
   --focus-ring: #7CC0F5;
 
-  --shadow-float: 0 4px 18px rgba(0, 0, 0, 0.42), 0 1px 3px rgba(0, 0, 0, 0.30);
-  --shadow-sheet: 0 -8px 28px rgba(0, 0, 0, 0.55);
+  --shadow-float: 0 1px 2px rgba(0, 0, 0, 0.45);
+  --shadow-sheet: 0 -1px 0 var(--border-strong);
 }
 
 /* ==========================================================================
@@ -616,11 +617,9 @@ button.line-badge:hover {
   display: flex;
   align-items: center;
   gap: var(--sp-1);
-  background: var(--bg-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
   padding: var(--sp-1) var(--sp-1) var(--sp-1) var(--sp-2);
   box-shadow: var(--shadow-float);
   max-width: 560px;
@@ -713,10 +712,8 @@ button.line-badge:hover {
   z-index: 410;
   max-width: 560px;
   margin: 0 auto;
-  background: var(--bg-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--border-subtle);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-md);
   padding: var(--sp-2);
   box-shadow: var(--shadow-float);
@@ -764,14 +761,24 @@ button.line-badge:hover {
 .direction-swap {
   color: var(--brand-primary);
   background: var(--bg-tint);
-  padding: var(--sp-1) var(--sp-2);
-  border-radius: var(--r-pill);
+  border: 1px solid var(--border-subtle);
+  padding: 4px 8px;
+  border-radius: var(--r-xs);
   display: inline-flex;
   align-items: center;
-  gap: var(--sp-1);
-  font-size: 12px;
-  font-weight: 600;
+  gap: 5px;
+  font-family: var(--font-mono);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
+  white-space: nowrap;
+}
+
+.direction-swap.has-live {
+  background: var(--status-live-bg);
+  color: var(--status-live);
+  border-color: rgba(21, 128, 61, 0.35);
 }
 
 .clear-route-btn {
@@ -1126,7 +1133,7 @@ button.status-pill {
   transform: translateY(115%);
   visibility: hidden;
   pointer-events: none;
-  transition: transform 0.24s cubic-bezier(0.22, 1, 0.36, 1), visibility 0.24s ease;
+  transition: transform 0.08s ease-out, visibility 0.08s ease;
 }
 
 .side-panel.mobile-open {
@@ -1523,6 +1530,106 @@ button.status-pill {
   display: inline-flex;
   align-items: center;
   gap: var(--sp-1);
+}
+
+/* Swiss Tabular Stop Departure Table (#5) */
+.stop-table-head {
+  display: grid;
+  grid-template-columns: 44px 1fr 66px 52px;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: 5px 2px;
+  border-top: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  margin: 0 calc(var(--sp-4) * -1) 0;
+  padding-left: var(--sp-4);
+  padding-right: var(--sp-4);
+  font-size: 10.5px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  color: var(--ink-secondary);
+}
+
+.stop-th-right {
+  text-align: right;
+}
+
+.stop-table-row {
+  display: grid;
+  grid-template-columns: 44px 1fr 66px 52px;
+  gap: var(--sp-2);
+  align-items: center;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.stop-table-row:last-child {
+  border-bottom: none;
+}
+
+.stop-row-dest {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.stop-row-headsign {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stop-row-more {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.stop-row-eta {
+  font-family: var(--font-mono);
+  font-size: 13.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ink-primary);
+  white-space: nowrap;
+}
+
+.stop-row-eta.is-live {
+  color: var(--status-live);
+}
+
+.stop-row-eta.is-late {
+  color: var(--status-warn);
+}
+
+.stop-row-clock {
+  font-family: var(--font-mono);
+  font-size: 12.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ink-secondary);
+  white-space: nowrap;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+
+.stop-row-strike {
+  font-size: 10.5px;
+  color: var(--ink-muted);
+  text-decoration: line-through;
 }
 
 .dep-row {
@@ -2035,8 +2142,8 @@ button.status-pill {
 }
 
 .trip-matrix-times {
-  font-family: var(--font-display);
-  font-size: 15.5px;
+  font-family: var(--font-mono);
+  font-size: 14.5px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;
   display: inline-flex;
@@ -2093,8 +2200,8 @@ button.status-pill {
 }
 
 .trip-matrix-dur {
-  font-family: var(--font-display);
-  font-size: 14.5px;
+  font-family: var(--font-mono);
+  font-size: 13.5px;
   font-weight: 700;
   color: var(--brand-primary);
   font-variant-numeric: tabular-nums;
@@ -3617,11 +3724,9 @@ button.status-pill {
   max-width: 440px;
   margin: 0 auto;
   z-index: 445;
-  background: var(--bg-glass);
-  backdrop-filter: blur(14px);
-  -webkit-backdrop-filter: blur(14px);
-  border: 1px solid var(--border-subtle);
-  border-radius: var(--r-lg);
+  background: var(--bg-surface);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-md);
   padding: var(--sp-2) var(--sp-3);
   box-shadow: var(--shadow-float);
   display: flex;
