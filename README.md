@@ -2,7 +2,7 @@
 
 Kevyt, 100 % staattinen PWA-verkkosovellus **10 suomalaisen kaupungin** joukkoliikenteen (**Lappeenranta, Lahti, Jyväskylä, Tampere, Oulu, Kuopio, Joensuu, Kouvola, Kotka, Mikkeli**) sekä **VR-junien** reaaliaikaiseen seurantaan ja ovelta ovelle -reittihakuun.
 
-Toimii suoraan **GitHub Pagesissa** osoitteessa **https://sid3ffect.github.io/repa/** ilman omaa taustapalvelinta.
+Toimii suoraan **GitHub Pagesissa** osoitteessa **https://sid3ffect.github.io/Repa/** ilman omaa taustapalvelinta.
 
 ## Keskeiset ominaisuudet
 
@@ -32,4 +32,4 @@ Avaa selaimessa `http://localhost:3000`.
 GitHub Actions (`.github/workflows/deploy.yml`) rakentaa ja julkaisee sovelluksen automaattisesti GitHub Pagesiin jokaisella pushilla ja päivittää aikataulupaketit kerran viikossa.
 
 1. Avaa GitHub-repossa **Settings → Pages → Build and deployment → Source** ja valitse **GitHub Actions**.
-2. Sivusto julkaistaan osoitteeseen **https://sid3ffect.github.io/repa/** — puhelimella voit lisätä sen kotinäytölle (*Lisää Koti-valikkoon* / *Asenna sovellus*) PWA-sovellukseksi.
+2. Sivusto julkaistaan osoitteeseen **https://sid3ffect.github.io/Repa/** — puhelimella voit lisätä sen kotinäytölle (*Lisää Koti-valikkoon* / *Asenna sovellus*) PWA-sovellukseksi.
