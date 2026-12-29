@@ -4298,6 +4298,47 @@ button.status-pill {
   }
 }
 
+.trip-pager-btn {
+  appearance: none;
+  width: 100%;
+  border: none;
+  border-bottom: 1px solid var(--border-subtle);
+  background: var(--bg-subtle);
+  color: var(--brand-primary);
+  padding: 11px 14px;
+  font-size: 12.5px;
+  font-weight: 700;
+  letter-spacing: 0.01em;
+  text-align: center;
+  cursor: pointer;
+  transition: background-color 0.08s ease, color 0.08s ease;
+}
+
+.trip-pager-btn:hover {
+  background: var(--brand-primary-tint);
+}
+
+.trip-pager-btn.is-next {
+  border-bottom: none;
+  margin-bottom: 14px;
+}
+
+.trip-pager-status {
+  padding: 11px 14px;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  background: var(--bg-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.trip-pager-status.is-done {
+  background: transparent;
+  border-bottom: none;
+  padding-bottom: 18px;
+}
+
 /* ==========================================================================
    Reduced Motion (WCAG 2.3.3)
    ========================================================================== */

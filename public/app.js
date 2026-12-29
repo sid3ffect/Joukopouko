@@ -2872,6 +2872,7 @@ async function switchCity(cityId, animateMove = true, initialHashState = null) {
   state.tripOrigin = null;
   state.tripDest = null;
   state.tripResults = [];
+  resetTripPagination();
   els.tripFromInput.value = "";
   els.tripToInput.value = "";
   clearSavedPlaceMarkers();
@@ -5313,12 +5314,63 @@ async function resolveTripEndpointIfNeeded(field) {
   return null;
 }
 
+const tripPagination = {
+  reqSeq: 0,
+  query: null,
+  startCursor: null,
+  endCursor: null,
+  hasNextPage: false,
+  hasPreviousPage: false,
+  loadingNext: false,
+  loadingPrev: false,
+  exhaustedNext: false,
+  exhaustedPrev: false,
+};
+
+function resetTripPagination() {
+  tripPagination.reqSeq++;
+  tripPagination.query = null;
+  tripPagination.startCursor = null;
+  tripPagination.endCursor = null;
+  tripPagination.hasNextPage = false;
+  tripPagination.hasPreviousPage = false;
+  tripPagination.loadingNext = false;
+  tripPagination.loadingPrev = false;
+  tripPagination.exhaustedNext = false;
+  tripPagination.exhaustedPrev = false;
+}
+
+function tripItinerarySig(it) {
+  const transit = (it.legs || [])
+    .filter((l) => l.mode !== "WALK")
+    .map((l) => `${l.routeShortName || l.mode}@${Math.round((l.startMs || 0) / 60000)}`)
+    .join(",");
+  return `${Math.round((it.startMs || 0) / 60000)}|${Math.round((it.endMs || 0) / 60000)}|${transit}`;
+}
+
+function mergeTripItineraries(existing, incoming, prepend = false) {
+  const seen = new Set(existing.map(tripItinerarySig));
+  const fresh = [];
+  for (const it of incoming || []) {
+    const sig = tripItinerarySig(it);
+    if (!seen.has(sig)) {
+      seen.add(sig);
+      fresh.push(it);
+    }
+  }
+  const merged = prepend ? [...fresh, ...existing] : [...existing, ...fresh];
+  return { merged, addedCount: fresh.length };
+}
+
 async function runTripSearch() {
   dismissTripSuggestions();
+  resetTripPagination();
+  const seq = tripPagination.reqSeq;
   els.tripResultsList.innerHTML = buildTripSkeletonHtml();
 
   const from = await resolveTripEndpointIfNeeded("from");
   const to = await resolveTripEndpointIfNeeded("to");
+  if (seq !== tripPagination.reqSeq) return;
 
   if (!from || !to) {
     els.tripResultsList.innerHTML = `<div class="empty-state">
@@ -5327,22 +5379,135 @@ async function runTripSearch() {
     return;
   }
 
+  const baseQuery = {
+    fromLat: from.lat,
+    fromLon: from.lon,
+    toLat: to.lat,
+    toLon: to.lon,
+    mode: state.tripMode,
+    isoTime: buildTripIsoTime(),
+  };
+
   try {
-    const itineraries = await window.DigitransitApi.planDoorToDoor({
-      fromLat: from.lat,
-      fromLon: from.lon,
-      toLat: to.lat,
-      toLon: to.lon,
-      mode: state.tripMode,
-      isoTime: buildTripIsoTime(),
-      first: 5,
-    });
-    state.tripResults = itineraries;
-    renderTripResults(itineraries);
+    const res = await window.DigitransitApi.planDoorToDoor({ ...baseQuery, first: 6 });
+    if (seq !== tripPagination.reqSeq) return;
+
+    let items = res.itineraries || [];
+    let pageInfo = res.pageInfo || {};
+
+    tripPagination.query = baseQuery;
+    tripPagination.startCursor = pageInfo.startCursor || null;
+    tripPagination.endCursor = pageInfo.endCursor || null;
+    tripPagination.hasPreviousPage = Boolean(pageInfo.hasPreviousPage && pageInfo.startCursor);
+    tripPagination.hasNextPage = Boolean(pageInfo.hasNextPage && pageInfo.endCursor);
+
+    // If the first OTP window only returned <5 itineraries (e.g. early morning), auto-fetch 1 more batch so scrolling works right away
+    if (items.length > 0 && items.length < 5 && tripPagination.hasNextPage && tripPagination.endCursor) {
+      try {
+        const res2 = await window.DigitransitApi.planDoorToDoor({
+          ...baseQuery,
+          after: tripPagination.endCursor,
+          first: 6,
+        });
+        if (seq !== tripPagination.reqSeq) return;
+        const { merged } = mergeTripItineraries(items, res2.itineraries, false);
+        items = merged;
+        if (res2.pageInfo) {
+          tripPagination.endCursor = res2.pageInfo.endCursor || tripPagination.endCursor;
+          tripPagination.hasNextPage = Boolean(res2.pageInfo.hasNextPage && res2.pageInfo.endCursor);
+        }
+      } catch {
+        // Keep first page silently
+      }
+    }
+
+    state.tripResults = items;
+    renderTripResults(items);
+    els.tripResultsList.scrollTop = 0;
   } catch {
+    if (seq !== tripPagination.reqSeq) return;
     els.tripResultsList.innerHTML = `<div class="empty-state">
       Reittihaku ei onnistunut juuri nyt. Yritä hetken kuluttua uudelleen.
     </div>`;
+  }
+}
+
+async function loadMoreTripResults(direction = "next") {
+  if (!tripPagination.query) return;
+  const seq = tripPagination.reqSeq;
+
+  if (direction === "next") {
+    if (tripPagination.loadingNext || !tripPagination.hasNextPage || !tripPagination.endCursor) return;
+    tripPagination.loadingNext = true;
+    renderTripResults(state.tripResults);
+
+    try {
+      let cursor = tripPagination.endCursor;
+      let totalAdded = 0;
+      let hasNext = tripPagination.hasNextPage;
+
+      // Try up to 2 hops in case a quiet night/morning window returns 0 new routes
+      for (let hop = 0; hop < 2 && cursor && totalAdded === 0; hop++) {
+        const res = await window.DigitransitApi.planDoorToDoor({
+          ...tripPagination.query,
+          after: cursor,
+          first: 6,
+        });
+        if (seq !== tripPagination.reqSeq) return;
+        const { merged, addedCount } = mergeTripItineraries(state.tripResults, res.itineraries, false);
+        state.tripResults = merged;
+        totalAdded += addedCount;
+        const nextCur = res.pageInfo?.endCursor || null;
+        hasNext = Boolean(res.pageInfo?.hasNextPage && nextCur && nextCur !== cursor);
+        cursor = nextCur;
+      }
+
+      tripPagination.endCursor = cursor;
+      tripPagination.hasNextPage = hasNext;
+      if (totalAdded === 0 && !hasNext) tripPagination.exhaustedNext = true;
+    } catch {
+      showToast("Lisäyhteyksien haku epäonnistui");
+    } finally {
+      if (seq === tripPagination.reqSeq) {
+        tripPagination.loadingNext = false;
+        const prevTop = els.tripResultsList.scrollTop;
+        renderTripResults(state.tripResults);
+        els.tripResultsList.scrollTop = prevTop;
+      }
+    }
+    return;
+  }
+
+  // direction === "prev" (earlier departures)
+  if (tripPagination.loadingPrev || !tripPagination.hasPreviousPage || !tripPagination.startCursor) return;
+  tripPagination.loadingPrev = true;
+  renderTripResults(state.tripResults);
+
+  const oldHeight = els.tripResultsList.scrollHeight;
+  const oldTop = els.tripResultsList.scrollTop;
+
+  try {
+    const res = await window.DigitransitApi.planDoorToDoor({
+      ...tripPagination.query,
+      before: tripPagination.startCursor,
+      last: 5,
+    });
+    if (seq !== tripPagination.reqSeq) return;
+    const { merged, addedCount } = mergeTripItineraries(state.tripResults, res.itineraries, true);
+    state.tripResults = merged;
+    const prevCur = res.pageInfo?.startCursor || null;
+    tripPagination.hasPreviousPage = Boolean(res.pageInfo?.hasPreviousPage && prevCur && prevCur !== tripPagination.startCursor);
+    tripPagination.startCursor = prevCur;
+    if (addedCount === 0) tripPagination.exhaustedPrev = true;
+  } catch {
+    showToast("Aiempien yhteyksien haku epäonnistui");
+  } finally {
+    if (seq === tripPagination.reqSeq) {
+      tripPagination.loadingPrev = false;
+      renderTripResults(state.tripResults);
+      const newHeight = els.tripResultsList.scrollHeight;
+      els.tripResultsList.scrollTop = oldTop + Math.max(0, newHeight - oldHeight);
+    }
   }
 }
 
@@ -5509,7 +5674,21 @@ function renderTripResults(itineraries) {
     })
     .join("");
 
-  els.tripResultsList.innerHTML = headHtml + rowsHtml;
+  const prevBarHtml =
+    tripPagination.loadingPrev
+      ? `<div class="trip-pager-status">Haetaan aiempia yhteyksiä…</div>`
+      : tripPagination.hasPreviousPage && !tripPagination.exhaustedPrev
+      ? `<button id="tripLoadPrevBtn" class="trip-pager-btn is-prev" type="button">↑ Aiemmat yhteydet</button>`
+      : "";
+
+  const nextBarHtml =
+    tripPagination.loadingNext
+      ? `<div class="trip-pager-status">Haetaan myöhempiä yhteyksiä…</div>`
+      : tripPagination.hasNextPage && !tripPagination.exhaustedNext
+      ? `<button id="tripLoadNextBtn" class="trip-pager-btn is-next" type="button">Näytä myöhemmät yhteydet ↓</button>`
+      : `<div class="trip-pager-status is-done">Kaikki saatavilla olevat yhteydet näytetty (${itineraries.length})</div>`;
+
+  els.tripResultsList.innerHTML = headHtml + prevBarHtml + rowsHtml + nextBarHtml;
 
   els.tripResultsList.querySelectorAll("[data-it-idx]").forEach((btn) => {
     btn.addEventListener("click", () => {
@@ -5517,6 +5696,9 @@ function renderTripResults(itineraries) {
       if (it) selectPlannedItinerary(it);
     });
   });
+
+  document.getElementById("tripLoadPrevBtn")?.addEventListener("click", () => loadMoreTripResults("prev"));
+  document.getElementById("tripLoadNextBtn")?.addEventListener("click", () => loadMoreTripResults("next"));
 }
 
 function clearTripMarkers() {
@@ -6034,6 +6216,17 @@ els.toggleStopsBtn.addEventListener("click", () => {
 
 // Trip Planner Controls
 els.tripSearchBtn.addEventListener("click", runTripSearch);
+els.tripResultsList.addEventListener(
+  "scroll",
+  () => {
+    if (!tripPagination.hasNextPage || tripPagination.loadingNext || tripPagination.exhaustedNext) return;
+    const el = els.tripResultsList;
+    if (el.scrollHeight > el.clientHeight + 20 && el.scrollTop + el.clientHeight >= el.scrollHeight - 160) {
+      loadMoreTripResults("next");
+    }
+  },
+  { passive: true }
+);
 els.tripFromInput.addEventListener("input", (e) => {
   clearTimeout(tripSuggestTimer);
   const val = e.target.value;

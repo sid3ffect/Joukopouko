@@ -267,13 +267,25 @@
       $toLon: CoordinateValue!
       $dateTime: PlanDateTimeInput
       $first: Int
+      $last: Int
+      $after: String
+      $before: String
     ) {
       planConnection(
         origin: { location: { coordinate: { latitude: $fromLat, longitude: $fromLon } } }
         destination: { location: { coordinate: { latitude: $toLat, longitude: $toLon } } }
         dateTime: $dateTime
         first: $first
+        last: $last
+        after: $after
+        before: $before
       ) {
+        pageInfo {
+          startCursor
+          endCursor
+          hasNextPage
+          hasPreviousPage
+        }
         edges {
           node {
             start
@@ -335,23 +347,47 @@
     return { effectiveMs: estMs || schedMs, scheduledMs: schedMs || estMs, delayMin };
   }
 
-  async function planDoorToDoor({ fromLat, fromLon, toLat, toLon, mode = "now", isoTime = null, first = 5 }) {
+  async function planDoorToDoor({
+    fromLat,
+    fromLon,
+    toLat,
+    toLon,
+    mode = "now",
+    isoTime = null,
+    first = 6,
+    last = null,
+    after = null,
+    before = null,
+  }) {
     const dt =
       mode === "arrive" && isoTime
         ? { latestArrival: isoTime }
         : { earliestDeparture: isoTime || new Date().toISOString() };
 
-    const data = await graphqlQuery(PLAN_QUERY, {
-      fromLat,
-      fromLon,
-      toLat,
-      toLon,
-      dateTime: dt,
-      first,
-    });
+    const vars = { fromLat, fromLon, toLat, toLon };
+    if (after) {
+      vars.after = after;
+      vars.first = first || 6;
+    } else if (before) {
+      vars.before = before;
+      vars.last = last || first || 5;
+    } else {
+      vars.dateTime = dt;
+      vars.first = first || 6;
+    }
 
-    const edges = data.planConnection?.edges || [];
-    return edges.map((edge, idx) => {
+    const data = await graphqlQuery(PLAN_QUERY, vars);
+
+    const conn = data.planConnection || {};
+    const rawPageInfo = conn.pageInfo || {};
+    const pageInfo = {
+      startCursor: rawPageInfo.startCursor || null,
+      endCursor: rawPageInfo.endCursor || null,
+      hasNextPage: Boolean(rawPageInfo.hasNextPage && rawPageInfo.endCursor),
+      hasPreviousPage: Boolean(rawPageInfo.hasPreviousPage && rawPageInfo.startCursor),
+    };
+    const edges = conn.edges || [];
+    const itineraries = edges.map((edge, idx) => {
       const n = edge.node;
       const legs = (n.legs || []).map((leg) => {
         const s = parseLegTimeMs(leg.start);
@@ -440,7 +476,7 @@
       const endMs = legs[legs.length - 1]?.endMs || Date.parse(n.end);
 
       return {
-        id: `it_${idx}`,
+        id: `it_${startMs}_${idx}`,
         startMs,
         endMs,
         durationMin: Math.max(1, Math.round((endMs - startMs) / 60000) || Math.round((n.duration || 0) / 60)),
@@ -452,6 +488,8 @@
         worstTransferStatus,
       };
     });
+
+    return { itineraries, pageInfo };
   }
 
   root.DigitransitApi = {
